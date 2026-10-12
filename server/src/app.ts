@@ -56,3 +56,60 @@ export function createApp(ctx: AppContext) {
       genReqId: (req, res) => {
         const id = randomUUID();
         res.setHeader('X-Request-Id', id);
+        return id;
+      },
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
+    }),
+  );
+  app.use(
+    cors({
+      origin: ctx.config.CLIENT_ORIGINS,
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
+      exposedHeaders: ['Idempotent-Replayed', 'X-Request-Id'],
+    }),
+  );
+  app.use(express.json({ limit: '32kb' }));
+  app.use(cookieParser());
+
+  const writeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 600,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: (req) => ctx.config.NODE_ENV === 'test' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
+    keyGenerator: (req) => req.auth?.user.id ?? req.ip ?? 'unknown',
+    handler: (_req, _res, next) => next(new HttpError(429, 'rate_limited', 'Too many changes in a short time. Please wait a moment.')),
+  });
+
+  const api = Router();
+  api.use(noStore);
+  api.use(checkOrigin(ctx.config.CLIENT_ORIGINS));
+  api.get('/health', (_req, res) => {
+    res.json({ status: 'ok', database: databaseReady() ? 'up' : 'down' });
+  });
+  api.use('/auth', authRoutes(ctx));
+
+  // Chain of responsibility for everything below: session, CSRF, rate limit, then the route's own
+  // role check and validation.
+  const signedIn = [authenticate(ctx.tokens, ctx.clock), requireCsrf(ctx.tokens), writeLimiter];
+  api.use('/me', ...signedIn, meRoutes(ctx));
+  api.use('/orchards', ...signedIn, orchardRoutes(services.orchards));
+  api.use('/placements', ...signedIn, placementRoutes(services.placements, ctx.clock));
+  api.use('/notices', ...signedIn, noticeRoutes(services.notices, ctx.clock));
+  api.use('/push', ...signedIn, pushRoutes(ctx));
+  api.use(notFoundRoute);
+  app.use('/api', api);
+
+  const dist = ctx.config.CLIENT_DIST ? resolve(ctx.config.CLIENT_DIST) : '';
+  if (dist && existsSync(dist)) {
+    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.set('Cache-Control', 'no-cache').sendFile(resolve(dist, 'index.html'));
+    });
+  }
+
+  app.use(errorHandler(ctx.logger));
+  return app;
+}
