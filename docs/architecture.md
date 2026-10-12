@@ -64,3 +64,69 @@ All responses are JSON with `Cache-Control: no-store`. Errors use `{ error: { co
 | GET | `/api/orchards` | orchards and blocks in the caller's scope |
 | GET | `/api/placements?orchardId&blockId&status` | list |
 | GET | `/api/placements/:id` | read one |
+| PUT | `/api/placements/:id` | create with a client-generated UUID; requires `Idempotency-Key` |
+| PATCH | `/api/placements/:id` | update; body carries `baseVersion`; requires `Idempotency-Key` |
+| DELETE | `/api/placements/:id?baseVersion=n` | soft delete; requires `Idempotency-Key` |
+| GET | `/api/notices`, `/api/notices/:id` | list / read |
+| POST | `/api/notices` | create draft (recipient = an assigned pollination business) |
+| PATCH | `/api/notices/:id` | edit draft, or revise a published notice (new revision); `baseVersion` |
+| POST | `/api/notices/:id/publish`, `/api/notices/:id/cancel` | state changes; `baseVersion` |
+| DELETE | `/api/notices/:id?baseVersion=n` | delete a draft |
+| POST | `/api/notices/:id/acknowledge` | body `{ revision }`; atomic, current published revision only, once per business |
+| GET | `/api/push/public-key` | VAPID public key |
+| POST / DELETE | `/api/push/subscriptions` | register / remove this device |
+
+Version rules: placements start at version 1. Updates and deletes match `{ _id, scope, version: baseVersion, deletedAt: null }` and `$inc` the version in a single atomic operation; no match returns `409` with the current record if the caller may see it, otherwise `404`.
+
+## Offline sync protocol (placements)
+
+- IndexedDB per signed-in user: `server` (last confirmed copy), `pending` (local overlay) and `commands`.
+- A command is `{ key, placementId, type, payload, createdAt }`. Creating a command and updating the overlay happen in one IndexedDB transaction. Once a command has been sent, its key and payload are frozen.
+- `baseVersion` is resolved at send time from the confirmed server version; commands for one placement run strictly in order, so a chained edit uses the version returned by the command before it. The engine never rebases onto a newer remote version automatically.
+- Replay runs when the app is open, online and signed in (start, `online`, focus, "Sync now"), commands in creation order. Only one tab replays at a time (Web Locks API).
+- Server: the idempotency service runs in a MongoDB transaction. A repeated key with the same fingerprint returns the stored response; a different fingerprint returns `409 idempotency_mismatch`. Access is re-checked before a stored response is returned.
+- Outcomes: success removes the command and replaces the confirmed copy; `409` pauses that placement and opens the conflict screen (keep the server version, or reapply my change as a new command with a new key); `401` pauses everything until sign-in; `403` / `404` / `422` move the command to a failed list.
+- After a successful replay the engine replaces the full authorised server snapshot, so deleted and newly forbidden records disappear.
+- Spray notices are online-only to change; published notices downloaded earlier stay readable offline with their "last updated" time.
+- Logout warns about pending commands and needs confirmation to discard them, then unsubscribes push and deletes the user's IndexedDB data.
+
+## Spray notice rules
+
+- Publishing, and revising a published notice, require the planned start to be at least 24 hours after server time (exactly 24 hours is allowed). Cancelling and acknowledging are always allowed.
+- Revising a published notice appends a revision snapshot (including the block); acknowledgements are per revision, so a new revision needs a new acknowledgement. Earlier revisions and acknowledgements stay in history.
+- Times are entered in Pacific/Auckland and stored as UTC; nonexistent local times (daylight-saving gap) are rejected and ambiguous ones use the earlier offset (Luxon).
+- The State pattern holds the lifecycle rules: a behaviour object per state (`draft`, `published`, `cancelled`) answers which actions are allowed and how they change the document.
+
+## Notifications
+
+Services write outbox events inside the same transaction as the change (`placement.created`, `placement.collected`, `notice.published`, `notice.revised`, `notice.cancelled`, `notice.acknowledged`). A worker claims due events, resolves recipients through an Observer-style handler registry, and sends through a `PushSender` interface: `WebPushSender` wraps `web-push` (VAPID, encrypted payloads), `MemoryPushSender` is used in tests. Failures retry with backoff; 404/410 responses delete the subscription. Payloads contain a generic title and a same-origin in-app path only. Push is best effort; dashboards always show outstanding acknowledgements and placements due out within three days. Subscription endpoints must be HTTPS on a known push service host.
+
+## Security headers and limits
+
+Helmet with a CSP that allows Google Identity Services (`script-src` and `frame-src` `https://accounts.google.com`), `Cache-Control: no-store` on all API responses, rate limits on auth routes and writes, a 32 kB body limit, configurable `trust proxy` for deployment behind a proxy, and a service worker that never caches `/api`.
+
+## Design patterns
+
+| Pattern | Where |
+|---|---|
+| Repository | `server/src/modules/*/repository.ts`; `client/src/data/placementStore.ts` |
+| Command | `client/src/data/commands.ts` queued placement mutations |
+| Observer | `server/src/modules/notifications/handlers.ts` (handler registry per event type) |
+| Chain of Responsibility | Express middleware: origin → session → CSRF → role → validation |
+| State | `server/src/modules/notices/state.ts` (one behaviour object per notice state) |
+| Adapter | `server/src/modules/push/sender.ts` (`WebPushSender`, `MemoryPushSender`) |
+
+## Client
+
+- Routes: `/login`, `/welcome` (onboarding), `/` (dashboard), `/placements`, `/placements/new`, `/placements/:id`, `/notices`, `/notices/new`, `/notices/:id`, `/settings`.
+- Onboarding runs once after first sign-in: role-specific introduction, how offline work behaves, enable notifications (optional), install the app, done. Completion is stored on the user.
+- Service worker (`injectManifest`): precache the app shell, navigation fallback to `index.html` for app routes only (not `/api`), runtime cache for Google fonts, `push` and `notificationclick` handlers.
+- Accessibility target WCAG 2.2 AA: semantic landmarks, labelled fields, visible focus, keyboard-only flows, colour contrast checked, reduced-motion respected.
+
+## Testing and automation
+
+- Server: Vitest + Supertest + `mongodb-memory-server` replica set. Unit tests for state transitions, CSRF, permission scope; integration tests per route (success, validation, 401/403/404/409, idempotent replay).
+- Client: Vitest + React Testing Library + `fake-indexeddb` for the command queue, sync engine and forms.
+- End-to-end: Playwright against the built client and an API backed by an in-memory MongoDB, using dev login: offline placement creation then sync, notice publish then acknowledge, onboarding.
+- CI (GitHub Actions): install, lint, typecheck, unit/integration tests with coverage, build, Playwright, `npm audit --audit-level=high`. CodeQL and Dependabot run separately.
+- Postman collection with tests for every endpoint.
