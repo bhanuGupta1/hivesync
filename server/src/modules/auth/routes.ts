@@ -54,3 +54,58 @@ export function authRoutes(ctx: AppContext) {
     const { credential } = parse(googleLoginSchema, req.body);
     const expectedNonce = ctx.tokens.readLoginNonce(req.cookies?.[LOGIN_COOKIE]);
     res.clearCookie(LOGIN_COOKIE, loginCookie);
+    if (!expectedNonce) throw new HttpError(400, 'bad_request', 'Sign-in expired. Please try again.');
+
+    let identity;
+    try {
+      identity = await ctx.google.verify(credential);
+    } catch (err) {
+      if (err instanceof GoogleTokenError) throw new HttpError(401, 'unauthenticated', err.message);
+      throw err;
+    }
+    if (identity.nonce !== expectedNonce) throw new HttpError(400, 'bad_request', 'Sign-in could not be confirmed. Please try again.');
+    if (!identity.emailVerified) throw forbidden('Your Google email address is not verified');
+
+    // Identity is Google's stable subject id. A pre-registered user is linked to it once, by
+    // verified email; an existing link is never replaced.
+    let user = await UserModel.findOne({ googleSub: identity.sub });
+    user ??= await UserModel.findOneAndUpdate(
+      { email: identity.email, googleSub: { $exists: false } },
+      { $set: { googleSub: identity.sub } },
+      { returnDocument: 'after' },
+    );
+    if (!user) throw forbidden("This Google account isn't registered with HiveSync. Ask your business to add you.");
+    if (!user.active) throw forbidden('This account is no longer active');
+
+    res.json(await startSession(user, req, res));
+  });
+
+  if (devLoginEnabled(ctx)) {
+    router.post('/dev-login', signInLimiter, async (req, res) => {
+      const { email } = parse(devLoginSchema, req.body);
+      const user = await UserModel.findOne({ email: email.toLowerCase(), active: true });
+      if (!user) throw forbidden('No active account with that email');
+      res.json(await startSession(user, req, res));
+    });
+  }
+
+  const auth = authenticate(ctx.tokens, ctx.clock);
+
+  router.get('/me', auth, async (req, res) => {
+    const { user, sessionId } = req.auth!;
+    const body: SessionDto = { user: await toUserDto(user), csrfToken: ctx.tokens.csrfTokenFor(sessionId) };
+    res.json(body);
+  });
+
+  router.post('/logout', auth, requireCsrf(ctx.tokens), async (req, res) => {
+    await SessionModel.updateOne({ _id: req.auth!.sessionId }, { $set: { revokedAt: ctx.clock.now() } });
+    res.clearCookie(SESSION_COOKIE, sessionCookie);
+    res.status(204).end();
+  });
+
+  return router;
+}
+
+export function devLoginEnabled(ctx: AppContext) {
+  return ctx.config.ENABLE_DEV_LOGIN && ctx.config.NODE_ENV !== 'production';
+}
