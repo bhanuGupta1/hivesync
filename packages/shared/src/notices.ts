@@ -52,3 +52,58 @@ export const acknowledgeSchema = z.strictObject({
   revision: z.int().min(1),
 });
 
+export const noticeListQuerySchema = z.strictObject({
+  orchardId: objectIdSchema.optional(),
+  state: z.enum(NOTICE_STATES).optional(),
+});
+export type NoticeListQuery = z.infer<typeof noticeListQuerySchema>;
+
+export interface NoticeContent {
+  blockId: string;
+  product: string;
+  plannedStart: string;
+  plannedEnd: string;
+  beePrecautions: string;
+}
+
+export interface NoticeRevisionDto extends NoticeContent {
+  number: number;
+  publishedAt: string;
+  publishedBy: string;
+}
+
+export interface NoticeHistoryEntry {
+  type: 'created' | 'published' | 'revised' | 'acknowledged' | 'cancelled';
+  at: string;
+  userName: string;
+  revision: number | null;
+}
+
+export interface AcknowledgementDto {
+  revision: number;
+  userId: string;
+  userName: string;
+  at: string;
+}
+
+export interface NoticeDto {
+  id: string;
+  orchardId: string;
+  orchardBusinessId: string;
+  recipientBusinessId: string;
+  state: NoticeState;
+  /** Draft content for drafts; the current revision for published and cancelled notices. */
+  current: NoticeContent;
+  currentRevision: number | null;
+  revisions: NoticeRevisionDto[];
+  acknowledgements: AcknowledgementDto[];
+  /** True when the current published revision has been acknowledged. */
+  acknowledged: boolean;
+  cancelledAt: string | null;
+  /** Newest first. */
+  history: NoticeHistoryEntry[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
