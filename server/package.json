@@ -1,0 +1,50 @@
+{
+  "name": "@hivesync/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/server.js",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "seed": "tsx --env-file-if-exists=.env src/scripts/seed.ts",
+    "vapid": "tsx src/scripts/generateVapidKeys.ts",
+    "e2e-server": "tsx src/scripts/e2eServer.ts"
+  },
+  "dependencies": {
+    "@hivesync/shared": "0.1.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.1",
+    "google-auth-library": "^11.2.0",
+    "helmet": "^8.3.0",
+    "jose": "^6.2.12",
+    "luxon": "^3.7.2",
+    "mongoose": "^9.11.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "web-push": "^3.6.7",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.9",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/luxon": "^3.7.1",
+    "@types/node": "^22.19.0",
+    "@types/supertest": "^6.0.3",
+    "@types/web-push": "^3.6.4",
+    "@vitest/coverage-v8": "^5.0.3",
+    "mongodb-memory-server": "^11.3.0",
+    "pino-pretty": "^13.1.2",
+    "supertest": "^7.3.1",
+    "tsx": "^4.23.15",
+    "vitest": "^5.0.3"
+  }
+}
