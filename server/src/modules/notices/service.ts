@@ -120,3 +120,64 @@ export class NoticeService {
       notice.revisions.push({ ...notice.toObject().content, number: 1, publishedAt: now, publishedBy: user._id });
       notice.currentRevision = 1;
       notice.version += 1;
+      await notice.save({ session });
+      await this.events.publish(session, 'notice.published', { noticeId: notice.id, revision: 1, actorId: user.id });
+      return toNoticeDto(notice.toObject());
+    });
+  }
+
+  /** Cancelling is always allowed for a published notice, however close the spray is. */
+  async cancel(user: UserDoc, id: string, baseVersion: number, now: Date) {
+    return this.transaction(async (session) => {
+      const notice = await this.loadOwned(user, id, baseVersion, session);
+      notice.state = assertAllowed(notice.state, 'cancel');
+      notice.cancelledAt = now;
+      notice.version += 1;
+      await notice.save({ session });
+      await this.events.publish(session, 'notice.cancelled', { noticeId: notice.id, actorId: user.id });
+      return toNoticeDto(notice.toObject());
+    });
+  }
+
+  async remove(user: UserDoc, id: string, baseVersion: number) {
+    await this.transaction(async (session) => {
+      const notice = await this.loadOwned(user, id, baseVersion, session);
+      assertAllowed(notice.state, 'delete');
+      await this.notices.deleteById(notice._id, session);
+    });
+  }
+
+  /** Records receipt of the current revision, once per pollination business. */
+  async acknowledge(user: UserDoc, id: string, revision: number, now: Date) {
+    if (!Types.ObjectId.isValid(id)) throw notFound('Spray notice');
+    return this.transaction(async (session) => {
+      const updated = await this.notices.acknowledgeCurrent(user, id, revision, now, session);
+      if (updated) {
+        await this.events.publish(session, 'notice.acknowledged', { noticeId: id, revision, actorId: user.id });
+        return toNoticeDto(updated.toObject());
+      }
+
+      const notice = await this.notices.findVisible(user, id, session);
+      if (!notice) throw notFound('Spray notice');
+      assertAllowed(notice.state, 'acknowledge');
+      if (notice.currentRevision !== revision) {
+        throw new HttpError(409, 'version_conflict', 'A newer revision of this notice exists. Please review it first.', {
+          current: await toNoticeDto(notice.toObject()),
+        });
+      }
+      // Already acknowledged by this business: acknowledging again changes nothing.
+      return toNoticeDto(notice.toObject());
+    });
+  }
+
+  private async loadOwned(user: UserDoc, id: string, baseVersion: number, session: ClientSession): Promise<NoticeDoc> {
+    const notice = await this.notices.findOwned(user, id, session);
+    if (!notice) throw notFound('Spray notice');
+    if (notice.version !== baseVersion) throw versionConflict(await toNoticeDto(notice.toObject()));
+    return notice;
+  }
+
+  private transaction<T>(work: (session: ClientSession) => Promise<T>) {
+    return mongoose.connection.transaction(work);
+  }
+}
