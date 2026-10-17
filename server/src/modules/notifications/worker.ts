@@ -1,0 +1,77 @@
+import type { Clock } from '../../lib/clock.js';
+import type { Logger } from '../../lib/logger.js';
+import { PushSubscriptionModel } from '../push/subscriptionModel.js';
+import type { PushSender } from '../push/sender.js';
+import { handlers } from './handlers.js';
+import { OutboxModel, type EventType } from './outboxModel.js';
+
+const LOCK_MS = 30_000;
+const MAX_ATTEMPTS = 6;
+
+/** Retry delays grow 30 s, 1 min, 2 min ... capped at 30 min. */
+export function retryDelayMs(attempts: number) {
+  return Math.min(30_000 * 2 ** Math.max(0, attempts - 1), 30 * 60_000);
+}
+
+/** Claims due outbox events one at a time and delivers them. Returns how many it processed. */
+export async function deliverDueEvents(deps: { sender: PushSender; clock: Clock; logger: Logger }, limit = 20) {
+  let processed = 0;
+  for (; processed < limit; processed++) {
+    const now = deps.clock.now();
+    const event = await OutboxModel.findOneAndUpdate(
+      {
+        sentAt: null,
+        nextAttemptAt: { $lte: now },
+        attempts: { $lt: MAX_ATTEMPTS },
+        $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
+      },
+      { $set: { lockedUntil: new Date(now.getTime() + LOCK_MS) }, $inc: { attempts: 1 } },
+      { sort: { nextAttemptAt: 1 }, returnDocument: 'after' },
+    );
+    if (!event) break;
+
+    try {
+      const handler = handlers[event.type as EventType] as (p: unknown) => ReturnType<(typeof handlers)[EventType]>;
+      const delivery = await handler(event.payload);
+      if (delivery && deps.sender.enabled && delivery.userIds.length > 0) {
+        const subscriptions = await PushSubscriptionModel.find({ userId: { $in: delivery.userIds } }).lean();
+        for (const sub of subscriptions) {
+          if (!sub.keys) continue;
+          const outcome = await deps.sender.send({ endpoint: sub.endpoint, keys: sub.keys }, delivery.message);
+          if (outcome === 'gone') await PushSubscriptionModel.deleteOne({ _id: sub._id });
+        }
+      }
+      await OutboxModel.updateOne({ _id: event._id }, { $set: { sentAt: deps.clock.now(), lockedUntil: null, lastError: null } });
+    } catch (err) {
+      deps.logger.warn({ err, eventId: event.id, type: event.type }, 'notification delivery failed');
+      await OutboxModel.updateOne(
+        { _id: event._id },
+        {
+          $set: {
+            lockedUntil: null,
+            lastError: err instanceof Error ? err.message.slice(0, 300) : 'unknown error',
+            nextAttemptAt: new Date(deps.clock.now().getTime() + retryDelayMs(event.attempts)),
+          },
+        },
+      );
+    }
+  }
+  return processed;
+}
+
+export function startNotificationWorker(deps: { sender: PushSender; clock: Clock; logger: Logger }, intervalMs = 2000) {
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await deliverDueEvents(deps);
+    } catch (err) {
+      deps.logger.error({ err }, 'notification worker failed');
+    } finally {
+      running = false;
+    }
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
