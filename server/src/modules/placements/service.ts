@@ -72,3 +72,77 @@ export class PlacementService {
       );
       await this.events.publish(session, 'placement.created', {
         placementId: id,
+        orchardId: input.orchardId,
+        blockId: input.blockId,
+        hiveCount: input.hiveCount,
+        actorId: user.id,
+      });
+      return { status: 201, body: toPlacementDto(created) };
+    });
+    return this.stillAssigned(user, result);
+  }
+
+  async update(user: UserDoc, id: string, input: PlacementUpdate, request: MutationRequest) {
+    const { baseVersion, ...changes } = input;
+    const result = await this.idempotency.runOnce<PlacementDto>(user, request.key, request.print, async (session) => {
+      const current = await this.placements.findOwnedActive(user, id, session);
+      if (!current) throw notFound('Placement');
+      const orchardId = current.orchardId.toString();
+      await this.requireAssignedBlock(user, orchardId, changes.blockId ?? current.blockId.toString());
+
+      const problems = placementDateProblems({
+        placedOn: changes.placedOn ?? current.placedOn,
+        removeBy: changes.removeBy ?? current.removeBy,
+        collectedOn: changes.collectedOn === undefined ? current.collectedOn : changes.collectedOn,
+      });
+      if (problems.length > 0) throw validationFailed(problems);
+
+      const updated = await this.placements.updateIfVersion(user, id, baseVersion, changes, session);
+      if (!updated) return this.conflict(user, id, session);
+
+      if (!current.collectedOn && updated.collectedOn) {
+        await this.events.publish(session, 'placement.collected', {
+          placementId: id,
+          orchardId,
+          blockId: updated.blockId.toString(),
+          hiveCount: updated.hiveCount,
+          actorId: user.id,
+        });
+      }
+      return { status: 200, body: toPlacementDto(updated) };
+    });
+    return this.stillAssigned(user, result);
+  }
+
+  /** Soft delete for a placement entered by mistake (collections are recorded with update). */
+  async remove(user: UserDoc, id: string, baseVersion: number, request: MutationRequest, now: Date) {
+    const result = await this.idempotency.runOnce<PlacementDto>(user, request.key, request.print, async (session) => {
+      const current = await this.placements.findOwnedActive(user, id, session);
+      if (!current) throw notFound('Placement');
+      await this.requireAssignedBlock(user, current.orchardId.toString(), current.blockId.toString());
+      const deleted = await this.placements.updateIfVersion(user, id, baseVersion, { deletedAt: now }, session);
+      if (!deleted) return this.conflict(user, id, session);
+      return { status: 200, body: toPlacementDto(deleted) };
+    });
+    return this.stillAssigned(user, result);
+  }
+
+  private async requireAssignedBlock(user: UserDoc, orchardId: string, blockId: string) {
+    const found = await this.orchards.findAssignedBlock(user, orchardId, blockId);
+    if (!found) throw forbidden("Your business isn't assigned to that orchard block");
+    return found;
+  }
+
+  /** A stored response is only replayed while the caller still works on that orchard block. */
+  private async stillAssigned<R extends { replayed: boolean; body: PlacementDto }>(user: UserDoc, result: R) {
+    if (result.replayed) await this.requireAssignedBlock(user, result.body.orchardId, result.body.blockId);
+    return result;
+  }
+
+  /** A version conflict shows the current record only to someone who can already change it. */
+  private async conflict(user: UserDoc, id: string, session: ClientSession): Promise<never> {
+    const current = await this.placements.findOwnedActive(user, id, session);
+    if (!current) throw notFound('Placement');
+    throw versionConflict(toPlacementDto(current));
+  }
+}
