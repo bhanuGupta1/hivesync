@@ -59,3 +59,64 @@ describe('Google sign-in', () => {
     expect(res.status).toBe(400);
   });
 
+  it('refuses sign-in without the nonce cookie', async () => {
+    const res = await request(env.app)
+      .post('/api/auth/google')
+      .set('Origin', CLIENT_ORIGIN)
+      .send({ credential: FakeGoogle.credential({ sub: 'g', email: SEED.users.aroha.email, nonce: 'n' }) });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a nonce that has expired', async () => {
+    const agent = request.agent(env.app);
+    const { body } = await agent.get('/api/auth/nonce');
+    env.clock.advance(6 * 60 * 1000);
+    const res = await agent
+      .post('/api/auth/google')
+      .set('Origin', CLIENT_ORIGIN)
+      .send({ credential: FakeGoogle.credential({ sub: 'g', email: SEED.users.aroha.email, nonce: body.nonce }) });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses sign-in requests from another website', async () => {
+    const res = await request(env.app)
+      .post('/api/auth/google')
+      .set('Origin', 'https://evil.example')
+      .send({ credential: 'x'.repeat(30) });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('csrf_failed');
+  });
+});
+
+describe('sessions', () => {
+  it('returns the current user and a CSRF token', async () => {
+    const { agent } = await signIn(env, SEED.users.grant.email);
+    const res = await agent.get('/api/auth/me').expect(200);
+    expect(res.body.user.role).toBe('orchardManager');
+    expect(res.body.csrfToken).toEqual(expect.any(String));
+  });
+
+  it('requires a session for protected routes', async () => {
+    const res = await request(env.app).get('/api/placements');
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('unauthenticated');
+  });
+
+  it('rejects a tampered session token', async () => {
+    const res = await request(env.app).get('/api/placements').set('Cookie', 'hs_session=eyJhbGciOiJub25lIn0.e30.');
+    expect(res.status).toBe(401);
+  });
+
+  it('ends the session on logout so the old cookie stops working', async () => {
+    const session = await signIn(env, SEED.users.aroha.email);
+    const cookie = (await session.agent.get('/api/auth/me')).request.cookies;
+    expect(cookie).toBeTruthy();
+    await session.agent.post('/api/auth/logout').set(writeHeaders(session)).expect(204);
+    await session.agent.get('/api/auth/me').expect(401);
+  });
+
+  it('expires sessions after eight hours', async () => {
+    const { agent } = await signIn(env, SEED.users.aroha.email);
+    env.clock.advance(8 * 60 * 60 * 1000 + 1000);
+    await agent.get('/api/auth/me').expect(401);
+  });
