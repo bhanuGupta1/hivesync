@@ -61,3 +61,65 @@ export interface SeedOptions {
 }
 
 export async function seedDatabase({ now, beekeeperEmail, managerEmail }: SeedOptions) {
+  await Promise.all([
+    BusinessModel.deleteMany({}),
+    UserModel.deleteMany({}),
+    OrchardModel.deleteMany({}),
+    PlacementModel.deleteMany({}),
+    NoticeModel.deleteMany({}),
+    SessionModel.deleteMany({}),
+    OperationModel.deleteMany({}),
+    PushSubscriptionModel.deleteMany({}),
+    OutboxModel.deleteMany({}),
+  ]);
+
+  const { businesses: b, users: u, orchards: o, blocks: k, placements: p, notices: n } = SEED;
+  const nz = DateTime.fromJSDate(now, { zone: 'Pacific/Auckland' });
+  const day = (offset: number) => nz.plus({ days: offset }).toISODate()!;
+  const at = (offset: number, hour: number) => nz.plus({ days: offset }).set({ hour, minute: 0, second: 0, millisecond: 0 }).toJSDate();
+
+  await BusinessModel.insertMany([
+    { _id: b.kauri, name: 'Kauri Pollination Ltd', kind: 'pollination' },
+    { _id: b.pukehina, name: 'Pukehina Apiaries', kind: 'pollination' },
+    { _id: b.tePukeGold, name: 'Te Puke Gold Orchards', kind: 'orchard' },
+    { _id: b.pongakawa, name: 'Pongakawa Orchard Co', kind: 'orchard' },
+  ]);
+
+  await UserModel.insertMany([
+    { _id: u.aroha.id, email: beekeeperEmail || u.aroha.email, name: 'Aroha Ngata', role: 'beekeeper', businessId: b.kauri },
+    { _id: u.mere.id, email: u.mere.email, name: 'Mere Tapsell', role: 'beekeeper', businessId: b.kauri },
+    { _id: u.sam.id, email: u.sam.email, name: 'Sam Patel', role: 'beekeeper', businessId: b.pukehina },
+    { _id: u.grant.id, email: managerEmail || u.grant.email, name: 'Grant Mitchell', role: 'orchardManager', businessId: b.tePukeGold },
+    { _id: u.lisa.id, email: u.lisa.email, name: 'Lisa Chen', role: 'orchardManager', businessId: b.pongakawa },
+  ]);
+
+  await OrchardModel.insertMany([
+    {
+      _id: o.number3Road,
+      name: 'Number 3 Road',
+      region: 'Te Puke',
+      businessId: b.tePukeGold,
+      pollinatorBusinessIds: [b.kauri, b.pukehina],
+      blocks: [
+        { _id: k.k1, code: 'K1', name: 'Front pergola', variety: 'Gold3', hectares: 2.1 },
+        { _id: k.k2, code: 'K2', name: 'Shelter belt', variety: 'Gold3', hectares: 1.8 },
+        { _id: k.k3, code: 'K3', name: 'Back pergola', variety: 'Gold3', hectares: 2.6 },
+        { _id: k.k4, code: 'K4', name: 'Creek block', variety: 'Gold3', hectares: 2.4 },
+      ],
+    },
+    {
+      _id: o.pongakawa,
+      name: 'Pongakawa',
+      region: 'Pongakawa',
+      businessId: b.tePukeGold,
+      pollinatorBusinessIds: [b.kauri],
+      blocks: [
+        { _id: k.p1, code: 'P1', name: 'Road block', variety: 'Hayward', hectares: 3.0 },
+        { _id: k.p2, code: 'P2', name: 'Hill block', variety: 'Hayward', hectares: 2.2 },
+      ],
+    },
+    {
+      _id: o.maketu,
+      name: 'Maketu Road',
+      region: 'Maketu',
+      businessId: b.pongakawa,
