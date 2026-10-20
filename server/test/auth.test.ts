@@ -120,3 +120,64 @@ describe('sessions', () => {
     env.clock.advance(8 * 60 * 60 * 1000 + 1000);
     await agent.get('/api/auth/me').expect(401);
   });
+
+  it('locks out a disabled account immediately', async () => {
+    const { agent } = await signIn(env, SEED.users.aroha.email);
+    await UserModel.updateOne({ _id: SEED.users.aroha.id }, { $set: { active: false } });
+    await agent.get('/api/auth/me').expect(401);
+  });
+
+  it('rejects writes without the CSRF token', async () => {
+    const session = await signIn(env, SEED.users.aroha.email);
+    const res = await session.agent.patch('/api/me').set('Origin', CLIENT_ORIGIN).send({ onboarded: true });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('csrf_failed');
+  });
+
+  it("rejects another session's CSRF token", async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const grant = await signIn(env, SEED.users.grant.email);
+    const res = await aroha.agent.patch('/api/me').set(writeHeaders(grant)).send({ onboarded: true });
+    expect(res.status).toBe(403);
+  });
+
+  it('records onboarding once', async () => {
+    const session = await signIn(env, SEED.users.aroha.email);
+    const first = await session.agent.patch('/api/me').set(writeHeaders(session)).send({ onboarded: true }).expect(200);
+    expect(first.body.onboardedAt).toEqual(expect.any(String));
+    env.clock.advance(60_000);
+    const second = await session.agent.patch('/api/me').set(writeHeaders(session)).send({ onboarded: true }).expect(200);
+    expect(second.body.onboardedAt).toBe(first.body.onboardedAt);
+  });
+});
+
+describe('API basics', () => {
+  it('reports health without a session', async () => {
+    const res = await request(env.app).get('/api/health').expect(200);
+    expect(res.body).toEqual({ status: 'ok', database: 'up' });
+  });
+
+  it('never lets API responses be cached', async () => {
+    const res = await request(env.app).get('/api/health');
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('returns a JSON 404 for unknown API routes', async () => {
+    const res = await request(env.app).get('/api/nope').expect(404);
+    expect(res.body.error.code).toBe('not_found');
+  });
+
+  it('rejects malformed JSON and oversized bodies', async () => {
+    const session = await signIn(env, SEED.users.aroha.email);
+    const bad = await session.agent
+      .patch('/api/me')
+      .set({ ...writeHeaders(session), 'Content-Type': 'application/json' })
+      .send('{"onboarded":');
+    expect(bad.status).toBe(400);
+    const big = await session.agent
+      .patch('/api/me')
+      .set(writeHeaders(session))
+      .send({ onboarded: true, padding: 'x'.repeat(40_000) });
+    expect(big.status).toBe(413);
+  });
+});
