@@ -56,3 +56,62 @@ export interface TestEnv {
 export function useTestEnv(): TestEnv {
   const env = {} as TestEnv;
 
+  beforeAll(async () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      MONGODB_URI: inject('mongoUri'),
+      CLIENT_ORIGINS: CLIENT_ORIGIN,
+      SESSION_SECRET: 'test-session-secret-that-is-long-enough-123',
+      CSRF_SECRET: 'test-csrf-secret-that-is-different-and-long-456',
+      GOOGLE_CLIENT_ID: 'test-client-id',
+      ENABLE_DEV_LOGIN: 'true',
+      LOG_LEVEL: 'silent',
+    });
+    await mongoose.connect(inject('mongoUri'), { dbName: `test-${randomUUID()}` });
+    await mongoose.connection.syncIndexes();
+    env.clock = new TestClock();
+    env.push = new MemoryPushSender();
+    env.ctx = {
+      config,
+      logger: createLogger('silent'),
+      clock: env.clock,
+      tokens: createTokenService({ sessionSecret: config.SESSION_SECRET, csrfSecret: config.CSRF_SECRET }, env.clock),
+      google: new FakeGoogle(),
+      push: env.push,
+    };
+    env.app = createApp(env.ctx);
+  });
+
+  beforeEach(async () => {
+    env.clock.set(START);
+    env.push.sent.length = 0;
+    env.push.goneEndpoints.clear();
+    await seedDatabase({ now: START });
+  });
+
+  afterAll(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+
+  return env;
+}
+
+export interface SignedIn {
+  agent: ReturnType<typeof request.agent>;
+  csrf: string;
+}
+
+export async function signIn(env: TestEnv, email: string): Promise<SignedIn> {
+  const agent = request.agent(env.app);
+  const res = await agent.post('/api/auth/dev-login').set('Origin', CLIENT_ORIGIN).send({ email }).expect(200);
+  return { agent, csrf: res.body.csrfToken as string };
+}
+
+/** Headers every browser write carries: our origin and the session's CSRF token. */
+export function writeHeaders(session: SignedIn, extra: Record<string, string> = {}) {
+  return { Origin: CLIENT_ORIGIN, 'X-CSRF-Token': session.csrf, ...extra };
+}
+
+export const hoursFromStart = (h: number) => new Date(START.getTime() + h * 3_600_000).toISOString();
+export const key = () => randomUUID();
