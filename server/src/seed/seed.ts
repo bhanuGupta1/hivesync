@@ -123,3 +123,66 @@ export async function seedDatabase({ now, beekeeperEmail, managerEmail }: SeedOp
       name: 'Maketu Road',
       region: 'Maketu',
       businessId: b.pongakawa,
+      pollinatorBusinessIds: [b.kauri],
+      blocks: [{ _id: k.m1, code: 'M1', name: 'Main block', variety: 'Gold3', hectares: 4.0 }],
+    },
+  ]);
+
+  const placement = (_id: string, orchardId: Types.ObjectId, blockId: Types.ObjectId, hiveCount: number, placed: number, remove: number, notes = '') => ({
+    _id,
+    orchardId,
+    blockId,
+    pollinatorBusinessId: b.kauri,
+    hiveCount,
+    placedOn: day(placed),
+    removeBy: day(remove),
+    notes,
+    createdBy: u.aroha.id,
+    updatedBy: u.aroha.id,
+  });
+  await PlacementModel.insertMany([
+    placement(p.k1, o.number3Road, k.k1, 12, -10, 3, 'Gate code 4471. Track muddy after rain.'),
+    placement(p.k3, o.number3Road, k.k3, 20, -6, 21),
+    placement(p.p2, o.pongakawa, k.p2, 24, -12, 4),
+    placement(p.m1, o.maketu, k.m1, 30, -4, 18),
+  ]);
+
+  const precautions =
+    'Do not apply while bees are foraging. Close or remove hives from the block before spraying. Do not spray onto flowering plants.';
+  const published = {
+    blockId: k.k3,
+    product: 'Spirotetramat 100 SC',
+    plannedStart: at(8, 6),
+    plannedEnd: at(8, 9),
+    beePrecautions: precautions,
+  };
+  await NoticeModel.insertMany([
+    {
+      _id: n.k3Published,
+      orchardId: o.number3Road,
+      orchardBusinessId: b.tePukeGold,
+      recipientBusinessId: b.kauri,
+      state: 'published',
+      content: published,
+      revisions: [{ number: 1, ...published, publishedAt: at(-2, 15), publishedBy: u.grant.id }],
+      currentRevision: 1,
+      acknowledgements: [],
+      createdBy: u.grant.id,
+      version: 2,
+      createdAt: at(-2, 14),
+      updatedAt: at(-2, 15),
+    },
+    {
+      _id: n.k2Draft,
+      orchardId: o.number3Road,
+      orchardBusinessId: b.tePukeGold,
+      recipientBusinessId: b.kauri,
+      state: 'draft',
+      content: { blockId: k.k2, product: 'Copper hydroxide', plannedStart: at(14, 6), plannedEnd: at(14, 8), beePrecautions: precautions },
+      createdBy: u.grant.id,
+      version: 1,
+      createdAt: at(-1, 10),
+      updatedAt: at(-1, 10),
+    },
+  ], { timestamps: false });
+}
