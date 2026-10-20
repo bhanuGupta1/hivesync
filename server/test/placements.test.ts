@@ -146,3 +146,77 @@ describe('updating and removing placements', () => {
     await mere.agent
       .patch(`/api/placements/${SEED.placements.k3}`)
       .set(writeHeaders(mere, { 'Idempotency-Key': key() }))
+      .send({ baseVersion: 1, hiveCount: 18 })
+      .expect(200);
+    const res = await aroha.agent
+      .patch(`/api/placements/${SEED.placements.k3}`)
+      .set(writeHeaders(aroha, { 'Idempotency-Key': key() }))
+      .send({ baseVersion: 1, hiveCount: 16 });
+    expect(res.status).toBe(409);
+    expect(res.body.error.details.current).toMatchObject({ hiveCount: 18, version: 2 });
+  });
+
+  it('checks dates against the merged record', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const res = await aroha.agent
+      .patch(`/api/placements/${SEED.placements.k3}`)
+      .set(writeHeaders(aroha, { 'Idempotency-Key': key() }))
+      .send({ baseVersion: 1, removeBy: '2026-01-01' });
+    expect(res.status).toBe(422);
+  });
+
+  it('records a collection and queues a notification for the orchard manager', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const res = await aroha.agent
+      .patch(`/api/placements/${SEED.placements.k1}`)
+      .set(writeHeaders(aroha, { 'Idempotency-Key': key() }))
+      .send({ baseVersion: 1, collectedOn: '2026-10-12' })
+      .expect(200);
+    expect(res.body.collectedOn).toBe('2026-10-12');
+    const events = await OutboxModel.find({ type: 'placement.collected' }).lean();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload).toMatchObject({ placementId: SEED.placements.k1, hiveCount: 12 });
+  });
+
+  it('removes a placement softly; it then reads as missing and its id cannot be reused', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const res = await aroha.agent
+      .delete(`/api/placements/${SEED.placements.k3}`)
+      .query({ baseVersion: 1 })
+      .set(writeHeaders(aroha, { 'Idempotency-Key': key() }));
+    expect(res.status).toBe(200);
+    expect(res.body.deletedAt).toEqual(expect.any(String));
+    await aroha.agent.get(`/api/placements/${SEED.placements.k3}`).expect(404);
+    expect((await create(aroha, body(), key(), SEED.placements.k3)).status).toBe(409);
+  });
+
+  it('does not let one pollination business change another business’s placement', async () => {
+    const sam = await signIn(env, SEED.users.sam.email);
+    const res = await sam.agent
+      .patch(`/api/placements/${SEED.placements.k3}`)
+      .set(writeHeaders(sam, { 'Idempotency-Key': key() }))
+      .send({ baseVersion: 1, hiveCount: 1 });
+    expect(res.status).toBe(404);
+  });
+
+  it('replays an offline chain of create then edit in order', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const createKey = key();
+    const editKey = key();
+    const created = await create(aroha, body(), createKey);
+    const edited = await aroha.agent
+      .patch(`/api/placements/${NEW_ID}`)
+      .set(writeHeaders(aroha, { 'Idempotency-Key': editKey }))
+      .send({ baseVersion: created.body.version, hiveCount: 18 });
+    // The phone lost both responses and replays the queue.
+    const replayCreate = await create(aroha, body(), createKey);
+    const replayEdit = await aroha.agent
+      .patch(`/api/placements/${NEW_ID}`)
+      .set(writeHeaders(aroha, { 'Idempotency-Key': editKey }))
+      .send({ baseVersion: 1, hiveCount: 18 });
+    expect(replayCreate.body).toEqual(created.body);
+    expect(replayEdit.status).toBe(200);
+    expect(replayEdit.body).toEqual(edited.body);
+    expect(replayEdit.body.version).toBe(2);
+  });
+});
