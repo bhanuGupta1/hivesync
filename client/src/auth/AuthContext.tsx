@@ -134,3 +134,71 @@ export function AuthProvider({
     // The connection can come back without an 'online' event (the server was down, not the
     // network), so also re-check whenever the app comes back to the foreground.
     const onReturn = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    window.addEventListener('online', onReturn);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('online', onReturn);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [refresh]);
+
+  const ensureConfirmed = useCallback(async () => {
+    const current = stateRef.current;
+    if (current.status === 'signedIn' && !current.confirmed) await refresh();
+  }, [refresh]);
+
+  const signOut = useCallback(async () => {
+    // Opened offline from the cache: get a CSRF token first, or the server will refuse the logout.
+    await ensureConfirmed();
+    // Anything already in flight belongs to the session being ended.
+    startGeneration();
+    const startedIn = generation.current;
+    signingOut.current = true;
+    try {
+      await api.signOut();
+    } catch (err) {
+      // An expired session is already signed out; anything else is reported to the caller.
+      if (!(err instanceof ApiRequestError && err.status === 401)) throw err;
+    } finally {
+      signingOut.current = false;
+    }
+    // A sign-in accepted while this was running is a newer session: leave it alone.
+    if (generation.current === startedIn) forget();
+  }, [api, ensureConfirmed, forget]);
+
+  const completeOnboarding = useCallback(async () => {
+    // A session check that started earlier would carry the not-yet-onboarded profile.
+    startGeneration();
+    const startedIn = generation.current;
+    const user = await api.completeOnboarding();
+    if (generation.current !== startedIn) return;
+    // ...and so would one that started while this request was running.
+    startGeneration();
+    userCache.save(user);
+    setState({ status: 'signedIn', user, confirmed: true });
+  }, [api]);
+
+  const value = useMemo(
+    () => ({ state, api, acceptSession, signOut, completeOnboarding, refresh, ensureConfirmed }),
+    [state, api, acceptSession, signOut, completeOnboarding, refresh, ensureConfirmed],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/** The auth state and actions; throws if used outside <AuthProvider>. */
+export function useAuth(): AuthValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth must be used inside <AuthProvider>');
+  return value;
+}
+
+/** The signed-in user; only for components rendered inside the signed-in app. */
+export function useUser(): UserDto {
+  const { state } = useAuth();
+  if (state.status !== 'signedIn') throw new Error('useUser needs a signed-in user');
+  return state.user;
+}
