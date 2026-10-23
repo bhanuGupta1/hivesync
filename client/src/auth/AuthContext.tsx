@@ -66,3 +66,71 @@ export function AuthProvider({
   // While sign-out runs, session checks wait: their answers would describe the session being ended.
   const signingOut = useRef(false);
   const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const startGeneration = () => {
+    generation.current += 1;
+    inFlight.current = null;
+  };
+
+  const acceptSession = useCallback(
+    (session: SessionDto) => {
+      startGeneration();
+      client.setCsrfToken(session.csrfToken);
+      userCache.save(session.user);
+      setState({ status: 'signedIn', user: session.user, confirmed: true });
+    },
+    [client],
+  );
+
+  const forget = useCallback(() => {
+    startGeneration();
+    client.setCsrfToken(null);
+    userCache.save(null);
+    setState({ status: 'signedOut' });
+  }, [client]);
+
+  const refresh = useCallback(() => {
+    if (signingOut.current) return Promise.resolve();
+    // Concurrent callers (mount, StrictMode's second mount, reconnects) share one request.
+    if (inFlight.current) return inFlight.current;
+    const startedIn = generation.current;
+    const current: Promise<void> = api
+      .me()
+      .then(
+        (session) => {
+          if (generation.current !== startedIn) return;
+          client.setCsrfToken(session.csrfToken);
+          userCache.save(session.user);
+          setState({ status: 'signedIn', user: session.user, confirmed: true });
+        },
+        (err: unknown) => {
+          if (generation.current !== startedIn) return;
+          if (err instanceof ApiRequestError && err.status === 401) {
+            forget();
+            return;
+          }
+          // No signal or the server is down: open with the last signed-in user if there is one.
+          if (!(err instanceof NetworkError || err instanceof ApiRequestError)) console.error(err);
+          const cached = userCache.load();
+          setState(
+            cached
+              ? { status: 'signedIn', user: cached, confirmed: false }
+              : { status: 'signedOut' },
+          );
+        },
+      )
+      .finally(() => {
+        if (inFlight.current === current) inFlight.current = null;
+      });
+    inFlight.current = current;
+    return current;
+  }, [api, client, forget]);
+
+  useEffect(() => {
+    void refresh();
+    // The connection can come back without an 'online' event (the server was down, not the
+    // network), so also re-check whenever the app comes back to the foreground.
+    const onReturn = () => {
