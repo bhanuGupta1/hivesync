@@ -203,3 +203,71 @@ export function SignInPage({
               >
                 Try again
               </button>
+            </div>
+          </div>
+        )}
+
+        {options?.googleClientId && (
+          <section aria-labelledby="google-heading" className="stack-sm">
+            <h2 id="google-heading">Sign in with your work Google account</h2>
+            <div ref={googleButton} className="signin-google" aria-busy={busy} inert={busy} />
+          </section>
+        )}
+
+        {options && !options.googleClientId && !options.devLogin && (
+          <p className="alert alert-warn">
+            Sign-in isn't set up on this server yet. Ask your administrator.
+          </p>
+        )}
+
+        {options?.devLogin && (
+          <section aria-labelledby="demo-heading" className="stack">
+            <div className="stack-sm">
+              <h2 id="demo-heading">Demo accounts</h2>
+              <p className="meta">
+                Local demo only. These accounts are refused on the live server.
+              </p>
+            </div>
+            <ul className="signin-demo" role="list">
+              {DEMO_ACCOUNTS.map((a) => (
+                <li key={a.email}>
+                  <button
+                    className="btn btn-secondary btn-block signin-demo-btn"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void attempt(() => api.devSignIn(a.email))}
+                  >
+                    <span>{a.name}</span>
+                    <span className="meta">{a.role}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <form className="stack-sm" onSubmit={onSubmit}>
+              <div className="field">
+                <label htmlFor="dev-email">Or sign in as another demo email</label>
+                <input
+                  id="dev-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <button className="btn btn-primary" type="submit" disabled={busy || !email.trim()}>
+                Sign in
+              </button>
+            </form>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function messageFor(err: unknown): string {
+  if (err instanceof NetworkError)
+    return "Can't reach HiveSync. Check your connection and try again.";
+  if (err instanceof ApiRequestError) return err.message;
+  return 'Something went wrong signing in. Please try again.';
+}
