@@ -1,0 +1,68 @@
+import type { SessionDto } from '@hivesync/shared';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { LoginOptions } from '../api/auth';
+import { ApiRequestError, NetworkError } from '../api/http';
+import { HexagonIcon, WarningIcon } from '../ui/icons';
+import { useAuth } from './AuthContext';
+import { loadGoogleIdentity as defaultLoadGoogle, type GoogleId } from './googleIdentity';
+import './signIn.css';
+
+/** Seeded demo accounts (see server/src/seed). Shown only when the server allows dev sign-in. */
+const DEMO_ACCOUNTS = [
+  { email: 'aroha@kauri.test', name: 'Aroha Ngata', role: 'Beekeeper, Kauri Pollination' },
+  { email: 'sam@pukehina.test', name: 'Sam Patel', role: 'Beekeeper, Pukehina Apiaries' },
+  { email: 'grant@tepukegold.test', name: 'Grant Mitchell', role: 'Orchard manager, Te Puke Gold' },
+  {
+    email: 'lisa@pongakawa.test',
+    name: 'Lisa Chen',
+    role: 'Orchard manager, Pongakawa Orchard Co',
+  },
+];
+
+/** Google's button accepts 200-400px; it is sized to the space available up to 320px. */
+const GOOGLE_MIN_WIDTH = 200;
+const GOOGLE_MAX_WIDTH = 320;
+
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'ready'; options: LoginOptions }
+  | { kind: 'offline' }
+  | { kind: 'failed'; message: string };
+
+/**
+ * Sign-in with Google (and demo accounts in development). Each attempt uses the nonce from the
+ * most recent /auth/nonce call; anything left over from an earlier attempt is ignored.
+ */
+export function SignInPage({
+  loadGoogle = defaultLoadGoogle,
+}: {
+  loadGoogle?: () => Promise<GoogleId>;
+}) {
+  const { acceptSession, api } = useAuth();
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [googleRetry, setGoogleRetry] = useState(0);
+  const googleButton = useRef<HTMLDivElement>(null);
+  const optionsRequest = useRef(0);
+  // Only one nonce request may run at a time: each response sets the login cookie, so two in
+  // flight (StrictMode's double mount, a quick retry) could leave a cookie that matches neither.
+  const pendingOptions = useRef<Promise<LoginOptions> | null>(null);
+  // Synchronous guard: a second click or a late Google callback can't start another attempt.
+  const attempting = useRef(false);
+
+  // The server clears the login cookie after every try, so each attempt needs a fresh nonce.
+  const loadOptions = useCallback(async () => {
+    const request = ++optionsRequest.current;
+    setLoad({ kind: 'loading' });
+    try {
+      pendingOptions.current ??= api.loginOptions().finally(() => {
+        pendingOptions.current = null;
+      });
+      const options = await pendingOptions.current;
+      if (request === optionsRequest.current) setLoad({ kind: 'ready', options });
+    } catch (err) {
+      if (request !== optionsRequest.current) return;
+      setLoad(
+        err instanceof NetworkError
