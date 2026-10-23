@@ -134,3 +134,72 @@ export function SignInPage({
           });
         };
         render();
+        // Re-render (without re-initialising Google) when the panel narrows or widens.
+        if (typeof ResizeObserver !== 'undefined') {
+          resize = new ResizeObserver(render);
+          resize.observe(target);
+        }
+      })
+      .catch((err: Error) => current && setError(err.message));
+    return () => {
+      current = false;
+      resize?.disconnect();
+      target.replaceChildren();
+    };
+  }, [api, attempt, loadGoogle, options, googleRetry]);
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const address = email.trim();
+    if (address) void attempt(() => api.devSignIn(address));
+  };
+
+  return (
+    <main className="signin" id="main">
+      <div className="signin-panel stack-lg">
+        <div className="signin-brand">
+          <HexagonIcon size={40} className="signin-mark" />
+          <div>
+            <h1>HiveSync</h1>
+            <p className="meta">
+              Hive placements and spray notices, shared between beekeepers and orchards.
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div className="alert alert-danger" role="alert">
+            <WarningIcon />
+            <div className="stack-sm">
+              <p>{error}</p>
+              {options?.googleClientId && (
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  onClick={() => setGoogleRetry((n) => n + 1)}
+                >
+                  Reload Google sign-in
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {load.kind === 'loading' && <p role="status">Getting sign-in ready…</p>}
+
+        {(load.kind === 'offline' || load.kind === 'failed') && (
+          <div className="alert alert-warn" role="status">
+            <WarningIcon />
+            <div className="stack-sm">
+              <p>
+                {load.kind === 'offline'
+                  ? 'You need a connection to sign in the first time on this phone.'
+                  : load.message}
+              </p>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={() => void loadOptions()}
+              >
+                Try again
+              </button>
