@@ -128,3 +128,68 @@ export function DataProvider({ children }: { children: ReactNode }) {
         Opening your saved data…
       </p>
     );
+  }
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+}
+
+/** The device data for the signed-in user; only inside <DataProvider>. */
+export function useData(): DataValue {
+  const value = useContext(DataContext);
+  if (!value) throw new Error('useData must be used inside <DataProvider>');
+  return value;
+}
+
+/** Re-reads `load` whenever the store changes. `undefined` while the first read is running. */
+function useStoreValue<T>(
+  load: (store: PlacementStore) => Promise<T>,
+  deps: unknown[],
+): T | undefined {
+  const { store } = useData();
+  const [value, setValue] = useState<T>();
+  useEffect(() => {
+    let active = true;
+    const read = () =>
+      void load(store).then((next) => {
+        if (active) setValue(next);
+      });
+    read();
+    const unsubscribe = store.subscribe(read);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` is described by `deps`.
+  }, [store, ...deps]);
+  return value;
+}
+
+/** All placements as this person should see them. */
+export function usePlacements(): LocalPlacement[] | undefined {
+  return useStoreValue((s) => s.list(), []);
+}
+
+/** One placement, or null if it isn't there. */
+export function usePlacement(id: string): LocalPlacement | null | undefined {
+  return useStoreValue((s) => s.get(id), [id]);
+}
+
+/** Orchards and blocks from the last refresh. */
+export function useOrchards(): OrchardSnapshot | null | undefined {
+  return useStoreValue((s) => s.orchards(), []);
+}
+
+/** When the placements were last refreshed from the server. */
+export function useSyncedAt(): string | null | undefined {
+  return useStoreValue((s) => s.syncedAt(), []);
+}
+
+/** Queue counts plus the engine's status, for the sync bar. */
+export function useSyncSummary(): SyncCounts & { status: SyncStatus } {
+  const { engine } = useData();
+  const counts = useStoreValue((s) => s.counts(), []) ?? { pending: 0, conflicts: 0, failed: 0 };
+  const status = useSyncExternalStore(
+    useCallback((onChange: () => void) => engine.subscribe(onChange), [engine]),
+    () => engine.getStatus(),
+  );
+  return { ...counts, status };
+}
