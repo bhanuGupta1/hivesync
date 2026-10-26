@@ -2,12 +2,15 @@ import { NavLink, Outlet } from 'react-router';
 import { useUser } from '../auth/AuthContext';
 import { HexagonIcon } from '../ui/icons';
 import { navFor } from './navigation';
-import { SyncBar, type SyncSummary } from './SyncBar';
+import { useData, useSyncSummary } from '../data/DataProvider';
+import { SyncBar } from './SyncBar';
 import './shell.css';
 
 /** Header, sync bar and role navigation around every signed-in page. */
-export function AppShell({ sync }: { sync?: SyncSummary }) {
+export function AppShell() {
   const user = useUser();
+  const summary = useSyncSummary();
+  const { syncNow } = useData();
   const items = navFor(user.role);
 
   return (
@@ -25,7 +28,7 @@ export function AppShell({ sync }: { sync?: SyncSummary }) {
           <span className="meta">{user.businessName}</span>
         </div>
       </header>
-      <SyncBar summary={sync} />
+      <SyncBar summary={summary} onSyncNow={() => void syncNow()} />
 
       <nav className="shell-nav" aria-label="Main">
         <ul role="list">
