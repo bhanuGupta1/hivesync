@@ -126,3 +126,67 @@ export class SyncEngine {
     }
     try {
       let result: PlacementDto;
+      if (command.type === 'create') {
+        result = await this.api.create(command.placementId, sent.body, command.key);
+      } else if (command.type === 'update') {
+        result = await this.api.update(command.placementId, sent.body, command.key);
+      } else {
+        result = await this.api.remove(command.placementId, sent.baseVersion!, command.key);
+      }
+      await this.store.complete(command, result);
+      return 'done';
+    } catch (err) {
+      const stop = stopFor(err);
+      if (stop) return stop;
+      const frozen = { ...command, sent };
+      const current =
+        err instanceof ApiRequestError && err.code === 'version_conflict'
+          ? (err.details as { current?: PlacementDto } | undefined)?.current
+          : undefined;
+      if (current) await this.store.markConflict(frozen, current);
+      else
+        await this.store.markFailed(
+          frozen,
+          err instanceof Error ? err.message : 'Could not be saved',
+        );
+      return 'held';
+    }
+  }
+
+  /**
+   * Builds and saves the request before sending it. `baseVersion` comes from the confirmed copy at
+   * this moment, which already includes any earlier command for the same placement.
+   */
+  private async freeze(command: PlacementCommand) {
+    let sent: NonNullable<PlacementCommand['sent']>;
+    if (command.type === 'create') {
+      sent = { body: command.payload };
+    } else {
+      const base = await this.store.confirmedVersion(command.placementId);
+      if (base === null) return null;
+      sent =
+        command.type === 'update'
+          ? { body: { ...command.payload, baseVersion: base } }
+          : { baseVersion: base };
+    }
+    await this.store.markSent(command, sent);
+    return sent;
+  }
+
+  private setStatus(status: SyncStatus) {
+    if (status === this.status) return;
+    this.status = status;
+    for (const listener of this.listeners) listener();
+  }
+}
+
+/** Errors that stop the whole replay rather than one command. */
+function stopFor(err: unknown): Stop | null {
+  if (err instanceof NetworkError) return 'offline';
+  if (err instanceof ApiRequestError) {
+    if (err.status === 401) return 'needsSignIn';
+    // CSRF failures, rate limits and server errors are temporary: keep the command and retry later.
+    if (err.code === 'csrf_failed' || err.status === 429 || err.status >= 500) return 'offline';
+  }
+  return null;
+}
