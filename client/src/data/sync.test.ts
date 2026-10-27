@@ -240,3 +240,84 @@ describe('SyncEngine', () => {
     expect(engine.getStatus()).toBe('needsSignIn');
     expect(await store.counts()).toMatchObject({ pending: 1 });
   });
+
+  it('moves a refused change to the failed list, and discarding a refused create removes its edits too', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await store.update(a, { hiveCount: 3 });
+    server.failNextWith(
+      new ApiRequestError(403, 'forbidden', "Your business isn't assigned to that orchard block"),
+    );
+    await engine.sync();
+
+    expect(await store.get(a)).toMatchObject({
+      sync: 'failed',
+      problem: "Your business isn't assigned to that orchard block",
+    });
+    expect(await store.counts()).toEqual({ pending: 1, conflicts: 0, failed: 1 });
+    await store.discard(a);
+    expect(await store.get(a)).toBeNull();
+    expect(await store.queue()).toHaveLength(0);
+  });
+
+  it('removes a placement with the confirmed version, and it stays gone after the refresh', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await engine.sync();
+    await store.remove(a);
+    expect(await store.list()).toHaveLength(0);
+    await engine.sync();
+    expect(server.calls.at(-1)).toMatchObject({ method: 'DELETE', body: { baseVersion: 1 } });
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  it('drops confirmed copies the server no longer shares', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await engine.sync();
+    server.records.delete(a);
+    await engine.sync();
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  it('keeps a removal that hit a conflict on screen, and keeping the server version undoes it', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await engine.sync();
+    server.records.set(a, { ...server.records.get(a)!, hiveCount: 20, version: 2 });
+    await store.remove(a);
+    await engine.sync();
+
+    expect(await store.get(a)).toMatchObject({ sync: 'conflict', removing: true });
+    await store.keepServerVersion(a);
+    expect(await store.get(a)).toMatchObject({ hiveCount: 20, sync: 'synced' });
+  });
+
+  it('a refresh that lands while a change is waiting does not overwrite it', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await engine.sync();
+    await store.update(a, { hiveCount: 3 });
+    // Someone else's refresh of the list arrives before this phone has sent its edit.
+    await store.replaceServerCopies(await server.api.list(), []);
+    expect(await store.get(a)).toMatchObject({ hiveCount: 3, sync: 'pending' });
+    await engine.sync();
+    expect(server.records.get(a)).toMatchObject({ hiveCount: 3, version: 2 });
+  });
+
+  it('sends nothing once disposed (signed out or switched user)', async () => {
+    const { store, server, engine } = await setup();
+    await store.create(input);
+    await engine.dispose();
+    await engine.sync();
+    expect(server.calls).toHaveLength(0);
+    expect(await store.counts()).toMatchObject({ pending: 1 });
+  });
+
+  it('runs one sync at a time when asked twice', async () => {
+    const { store, server, engine } = await setup();
+    await store.create(input);
+    await Promise.all([engine.sync(), engine.sync()]);
+    expect(server.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+  });
+});
