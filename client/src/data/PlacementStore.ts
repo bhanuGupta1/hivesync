@@ -211,3 +211,74 @@ export class PlacementStore {
 
   /** Someone else changed the placement first; pause until the person decides. */
   async markConflict(command: PlacementCommand, current: PlacementDto | undefined) {
+    await this.db.put('commands', { ...command, state: 'conflict', current });
+    this.notify();
+  }
+
+  /** The server refused the change for good. */
+  async markFailed(command: PlacementCommand, error: string) {
+    await this.db.put('commands', { ...command, state: 'failed', error });
+    this.notify();
+  }
+
+  /**
+   * Installs a fresh server list, so removed or no-longer-shared placements go. Two exceptions keep
+   * changes safe: a placement with changes still on this device keeps the copy those changes were
+   * made against (moving it on would silently rebase them), and a list that hit the server's limit
+   * is only merged in, because records missing from it may simply be on the next page.
+   */
+  async replaceServerCopies(placements: PlacementDto[], orchards: OrchardDto[]) {
+    const tx = this.db.transaction(['placements', 'meta', 'commands'], 'readwrite');
+    const store = tx.objectStore('placements');
+    const local = new Set((await tx.objectStore('commands').getAll()).map((c) => c.placementId));
+    const complete = placements.length < MAX_PLACEMENTS_LISTED;
+    if (complete) {
+      const keys = await store.getAllKeys();
+      await Promise.all(keys.filter((id) => !local.has(id)).map((id) => store.delete(id)));
+    }
+    await Promise.all(placements.filter((p) => !local.has(p.id)).map((p) => store.put(p)));
+    const at = this.now().toISOString();
+    await tx
+      .objectStore('meta')
+      .put({ orchards, fetchedAt: at } satisfies OrchardSnapshot, 'orchards');
+    await tx.objectStore('meta').put(at, 'placementsSyncedAt');
+    await tx.done;
+    this.notify();
+  }
+
+  private async add(command: Omit<PlacementCommand, 'key' | 'createdAt' | 'state'>) {
+    await this.db.add('commands', {
+      ...command,
+      key: this.newId(),
+      createdAt: this.now().toISOString(),
+      state: 'queued',
+    } as PlacementCommand);
+    this.notify();
+  }
+
+  private async deleteCommands(placementId: string, which: (c: PlacementCommand) => boolean) {
+    const tx = this.db.transaction('commands', 'readwrite');
+    const commands = await tx.store.index('byPlacement').getAll(placementId);
+    await Promise.all(commands.filter(which).map((c) => tx.store.delete(c.seq!)));
+    await tx.done;
+    this.notify();
+  }
+}
+
+function sortBySeq(commands: PlacementCommand[]) {
+  return [...commands].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+}
+
+function groupBy<T>(items: T[], key: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return groups;
+}
+
+function problemsFrom(issues: { path: PropertyKey[]; message: string }[]) {
+  return issues.map((i) => ({ path: String(i.path[0] ?? ''), message: i.message }));
+}
+
+function withoutUndefined<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
