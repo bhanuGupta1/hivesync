@@ -57,3 +57,62 @@ export interface LocalPlacement {
 export function applyCommands(
   server: PlacementDto | undefined,
   commands: PlacementCommand[],
+): LocalPlacement | null {
+  let view: LocalPlacement | null = server
+    ? {
+        id: server.id,
+        orchardId: server.orchardId,
+        blockId: server.blockId,
+        pollinatorBusinessId: server.pollinatorBusinessId,
+        hiveCount: server.hiveCount,
+        placedOn: server.placedOn,
+        removeBy: server.removeBy,
+        collectedOn: server.collectedOn,
+        notes: server.notes,
+        version: server.version,
+        sync: 'synced',
+        updatedAt: server.updatedAt,
+      }
+    : null;
+
+  for (const command of commands) {
+    if (command.type === 'create') {
+      view = {
+        id: command.placementId,
+        ...command.payload,
+        notes: command.payload.notes ?? '',
+        collectedOn: null,
+        version: 0,
+        sync: 'synced',
+        updatedAt: null,
+      };
+    } else if (command.type === 'update' && view) {
+      view = { ...view, ...withoutUndefined(command.payload) };
+    } else if (
+      command.type === 'delete' &&
+      command.state !== 'conflict' &&
+      command.state !== 'failed'
+    ) {
+      // A refused removal keeps the placement on screen, so the person can see it and decide.
+      view = null;
+    }
+  }
+  if (!view || commands.length === 0) return view;
+
+  const conflict = commands.find((c) => c.state === 'conflict');
+  const failed = commands.find((c) => c.state === 'failed');
+  if (conflict) {
+    return {
+      ...view,
+      sync: 'conflict',
+      serverCopy: conflict.current,
+      removing: conflict.type === 'delete',
+    };
+  }
+  if (failed) return { ...view, sync: 'failed', problem: failed.error };
+  return { ...view, sync: 'pending' };
+}
+
+function withoutUndefined<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
