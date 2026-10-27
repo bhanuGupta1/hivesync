@@ -68,3 +68,73 @@ export function HivesPage() {
 
       <section className="stack" aria-labelledby="list-heading">
         <h2 id="list-heading" className="visually-hidden">
+          Placements
+        </h2>
+        <div className="filters">
+          <div className="field">
+            <label htmlFor={`${filterId}-orchard`}>Orchard</label>
+            <select
+              id={`${filterId}-orchard`}
+              value={orchardId}
+              onChange={(e) => setOrchardId(e.target.value)}
+            >
+              <option value="">All orchards</option>
+              {orchards?.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <fieldset className="segmented">
+            <legend>Show</legend>
+            {(['active', 'collected', 'all'] as const).map((value) => (
+              <label key={value} className="segmented-option">
+                <input
+                  type="radio"
+                  name={`${filterId}-show`}
+                  value={value}
+                  checked={show === value}
+                  onChange={() => setShow(value)}
+                />
+                <span>
+                  {value === 'active' ? 'In place' : value === 'collected' ? 'Collected' : 'All'}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+
+        {listed.length === 0 ? (
+          <EmptyState
+            title={placements.length === 0 ? 'No placements yet' : 'Nothing matches these filters'}
+            action={
+              placements.length === 0 ? (
+                <Link to="/hives/new" className="btn btn-primary">
+                  <PlusIcon /> Add your first placement
+                </Link>
+              ) : undefined
+            }
+          >
+            {placements.length === 0
+              ? 'Record where your hives are placed, block by block. It works without signal too.'
+              : 'Try another orchard, or show all placements.'}
+          </EmptyState>
+        ) : (
+          <ul className="placement-list" role="list">
+            {listed.map((p) => (
+              <li key={p.id}>
+                <PlacementCard
+                  placement={p}
+                  orchards={orchards}
+                  today={today}
+                  to={`/hives/${p.id}`}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
