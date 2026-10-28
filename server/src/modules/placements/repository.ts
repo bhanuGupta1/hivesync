@@ -1,10 +1,9 @@
-import type { PlacementDto, PlacementListQuery } from '@hivesync/shared';
+import { MAX_PLACEMENTS_LISTED, type PlacementDto, type PlacementListQuery } from '@hivesync/shared';
 import type { ClientSession } from 'mongoose';
 import type { OrchardRepository } from '../orchards/repository.js';
 import type { UserDoc } from '../users/model.js';
 import { PlacementModel, type Placement } from './model.js';
 
-export const MAX_PLACEMENTS_LISTED = 500;
 
 export type PlacementRecord = Placement & { _id: string; createdAt: Date; updatedAt: Date };
 export type NewPlacement = Omit<Placement, 'createdAt' | 'updatedAt'> & { _id: string };
