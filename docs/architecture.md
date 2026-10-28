@@ -80,7 +80,7 @@ Version rules: placements start at version 1. Updates and deletes match `{ _id, 
 
 ## Offline sync protocol (placements)
 
-- IndexedDB per signed-in user: `server` (last confirmed copy), `pending` (local overlay) and `commands`.
+- IndexedDB per signed-in user (`hivesync-<userId>`): `placements` (the last copy the server confirmed), `commands` (changes made on this device, in order) and `meta` (orchards, last refresh time). What the person sees is computed on read: the confirmed copy with that placement's queued commands applied, so the screen and the queue can never disagree.
 - A command is `{ key, placementId, type, payload, createdAt }`. Creating a command and updating the overlay happen in one IndexedDB transaction. Once a command has been sent, its key and payload are frozen.
 - `baseVersion` is resolved at send time from the confirmed server version; commands for one placement run strictly in order, so a chained edit uses the version returned by the command before it. The engine never rebases onto a newer remote version automatically.
 - Replay runs when the app is open, online and signed in (start, `online`, focus, "Sync now"), commands in creation order. Only one tab replays at a time (Web Locks API).
