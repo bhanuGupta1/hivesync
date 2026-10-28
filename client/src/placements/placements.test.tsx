@@ -123,3 +123,66 @@ describe('Hives', () => {
 
   it('saves a placement made offline on the phone, then sends it once back online', async () => {
     const user = userEvent.setup();
+    const { client, state } = fakeApi();
+    renderAt(client, '/hives');
+    await screen.findByRole('link', { name: /K1 · Number 3 Road/ });
+
+    state.online = false;
+    online = false;
+    window.dispatchEvent(new Event('offline'));
+    await user.click(screen.getByRole('link', { name: /Add placement/ }));
+    await user.selectOptions(await screen.findByLabelText('Orchard'), orchards[0]!.id);
+    await user.selectOptions(screen.getByLabelText('Block'), orchards[0]!.blocks[0]!.id);
+    await user.clear(screen.getByLabelText('Number of hives'));
+    await user.type(screen.getByLabelText('Number of hives'), '6');
+    await user.type(screen.getByLabelText('Remove by'), '2026-12-20');
+    await user.click(screen.getByRole('button', { name: 'Save placement' }));
+
+    expect(await screen.findByText('Saved on this phone')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent(
+      'Offline · 1 change saved on this phone',
+    );
+    expect(state.writes).toHaveLength(0);
+
+    state.online = true;
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByText('Synced')).toBeInTheDocument();
+    expect(state.writes).toEqual([
+      { method: 'PUT', path: expect.stringMatching(/^\/placements\//), key: expect.any(String) },
+    ]);
+  });
+
+  it('keeps the form and says so when the phone cannot store the placement', async () => {
+    const user = userEvent.setup();
+    const { client } = fakeApi();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(PlacementStore.prototype, 'create').mockRejectedValue(
+      new DOMException('Storage is full', 'QuotaExceededError'),
+    );
+    renderAt(client, '/hives/new');
+    await user.selectOptions(await screen.findByLabelText('Orchard'), orchards[0]!.id);
+    await user.selectOptions(screen.getByLabelText('Block'), orchards[0]!.blocks[0]!.id);
+    await user.type(screen.getByLabelText('Remove by'), '2026-12-20');
+    await user.click(screen.getByRole('button', { name: 'Save placement' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("This phone couldn't save that");
+    expect(screen.getByRole('button', { name: 'Save placement' })).toBeEnabled();
+    expect(screen.getByLabelText('Remove by')).toHaveValue('2026-12-20');
+  });
+
+  it('shows the field a validation problem belongs to', async () => {
+    const user = userEvent.setup();
+    const { client } = fakeApi();
+    renderAt(client, '/hives/new');
+    await user.selectOptions(await screen.findByLabelText('Orchard'), orchards[0]!.id);
+    await user.selectOptions(screen.getByLabelText('Block'), orchards[0]!.blocks[0]!.id);
+    await user.type(screen.getByLabelText('Remove by'), '2020-01-01');
+    await user.click(screen.getByRole('button', { name: 'Save placement' }));
+    expect(screen.getByLabelText('Remove by')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Remove by')).toHaveFocus();
+    expect(
+      await screen.findByText('Remove-by date cannot be before the placed date'),
+    ).toBeInTheDocument();
+  });
+});
