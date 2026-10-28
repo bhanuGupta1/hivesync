@@ -18,17 +18,17 @@ npm workspaces tie the three packages together. Node 22, TypeScript strict mode 
 
 ## Domain model (MongoDB)
 
-| Collection | Key fields | Notes |
-|---|---|---|
-| `businesses` | name, kind (`pollination` / `orchard`) | seeded |
-| `users` | email (unique), googleSub (unique, sparse), name, role (`beekeeper` / `orchardManager`), businessId, active, onboardedAt | pre-provisioned by the business; see sign-in below |
-| `orchards` | name, region, businessId (orchard business), pollinatorBusinessIds[], blocks[{ _id, code, name, variety, hectares }] | seeded; the source of truth for who may work where |
-| `sessions` | _id (= JWT `jti`), userId, expiresAt (TTL), revokedAt | makes every JWT revocable |
-| `placements` | _id (client UUID string), orchardId, blockId, pollinatorBusinessId, hiveCount, placedOn / removeBy / collectedOn (`YYYY-MM-DD`), notes, createdBy, updatedBy, version (starts at 1), deletedAt | soft delete; a deleted id can never be recreated |
-| `spraynotices` | orchardId, orchardBusinessId, recipientBusinessId (fixed at creation, must be assigned to the orchard), state, draft{ blockId, product, plannedStart, plannedEnd, beePrecautions }, revisions[{ number, blockId, product, plannedStart, plannedEnd, beePrecautions, publishedAt, publishedBy }], acknowledgements[{ revision, userId, at }], cancelledAt, version | revisions and acknowledgements are append-only; acknowledgement is per pollination business, recorded with the beekeeper who made it |
-| `operations` | { userId, key } unique, fingerprint (method + path + validated body hash), status, response, createdAt (TTL 30 days) | written in the same transaction as the mutation |
-| `pushsubscriptions` | userId, endpoint (unique), keys{ p256dh, auth }, createdAt | endpoint host must be a known push service |
-| `outbox` | event type, payload, createdAt, attempts, nextAttemptAt, lockedUntil, sentAt | written in the same transaction as the mutation; a worker delivers it |
+| Collection          | Key fields                                                                                                                                                                                                                                                                                                                                                        | Notes                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `businesses`        | name, kind (`pollination` / `orchard`)                                                                                                                                                                                                                                                                                                                            | seeded                                                                                                                               |
+| `users`             | email (unique), googleSub (unique, sparse), name, role (`beekeeper` / `orchardManager`), businessId, active, onboardedAt                                                                                                                                                                                                                                          | pre-provisioned by the business; see sign-in below                                                                                   |
+| `orchards`          | name, region, businessId (orchard business), pollinatorBusinessIds[], blocks[{ _id, code, name, variety, hectares }]                                                                                                                                                                                                                                              | seeded; the source of truth for who may work where                                                                                   |
+| `sessions`          | _id (= JWT `jti`), userId, expiresAt (TTL), revokedAt                                                                                                                                                                                                                                                                                                             | makes every JWT revocable                                                                                                            |
+| `placements`        | _id (client UUID string), orchardId, blockId, pollinatorBusinessId, hiveCount, placedOn / removeBy / collectedOn (`YYYY-MM-DD`), notes, createdBy, updatedBy, version (starts at 1), deletedAt                                                                                                                                                                    | soft delete; a deleted id can never be recreated                                                                                     |
+| `spraynotices`      | orchardId, orchardBusinessId, recipientBusinessId (fixed at creation, must be assigned to the orchard), state, draft{ blockId, product, plannedStart, plannedEnd, beePrecautions }, revisions[{ number, blockId, product, plannedStart, plannedEnd, beePrecautions, publishedAt, publishedBy }], acknowledgements[{ revision, userId, at }], cancelledAt, version | revisions and acknowledgements are append-only; acknowledgement is per pollination business, recorded with the beekeeper who made it |
+| `operations`        | { userId, key } unique, fingerprint (method + path + validated body hash), status, response, createdAt (TTL 30 days)                                                                                                                                                                                                                                              | written in the same transaction as the mutation                                                                                      |
+| `pushsubscriptions` | userId, endpoint (unique), keys{ p256dh, auth }, createdAt                                                                                                                                                                                                                                                                                                        | endpoint host must be a known push service                                                                                           |
+| `outbox`            | event type, payload, createdAt, attempts, nextAttemptAt, lockedUntil, sentAt                                                                                                                                                                                                                                                                                      | written in the same transaction as the mutation; a worker delivers it                                                                |
 
 Indexes: placements `{pollinatorBusinessId, deletedAt}`, `{orchardId, deletedAt, removeBy}`; notices `{orchardBusinessId, state}`, `{recipientBusinessId, state}`; outbox `{sentAt, nextAttemptAt}`.
 
@@ -54,27 +54,27 @@ Indexes: placements `{pollinatorBusinessId, deletedAt}`, `{orchardId, deletedAt,
 
 All responses are JSON with `Cache-Control: no-store`. Errors use `{ error: { code, message, details? } }`. Request bodies are limited to 32 kB; zod `strictObject` schemas reject unknown fields, and queries are built only from validated values. Lists are bounded (max 200 items).
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/health` | liveness and database status |
-| GET | `/api/auth/nonce` | login nonce |
-| POST | `/api/auth/google`, `/api/auth/dev-login`, `/api/auth/logout` | session |
-| GET | `/api/auth/me` | current user + CSRF token |
-| PATCH | `/api/me` | mark onboarding complete |
-| GET | `/api/orchards` | orchards and blocks in the caller's scope |
-| GET | `/api/placements?orchardId&blockId&status` | list |
-| GET | `/api/placements/:id` | read one |
-| PUT | `/api/placements/:id` | create with a client-generated UUID; requires `Idempotency-Key` |
-| PATCH | `/api/placements/:id` | update; body carries `baseVersion`; requires `Idempotency-Key` |
-| DELETE | `/api/placements/:id?baseVersion=n` | soft delete; requires `Idempotency-Key` |
-| GET | `/api/notices`, `/api/notices/:id` | list / read |
-| POST | `/api/notices` | create draft (recipient = an assigned pollination business) |
-| PATCH | `/api/notices/:id` | edit draft, or revise a published notice (new revision); `baseVersion` |
-| POST | `/api/notices/:id/publish`, `/api/notices/:id/cancel` | state changes; `baseVersion` |
-| DELETE | `/api/notices/:id?baseVersion=n` | delete a draft |
-| POST | `/api/notices/:id/acknowledge` | body `{ revision }`; atomic, current published revision only, once per business |
-| GET | `/api/push/public-key` | VAPID public key |
-| POST / DELETE | `/api/push/subscriptions` | register / remove this device |
+| Method        | Path                                                          | Purpose                                                                         |
+| ------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| GET           | `/api/health`                                                 | liveness and database status                                                    |
+| GET           | `/api/auth/nonce`                                             | login nonce                                                                     |
+| POST          | `/api/auth/google`, `/api/auth/dev-login`, `/api/auth/logout` | session                                                                         |
+| GET           | `/api/auth/me`                                                | current user + CSRF token                                                       |
+| PATCH         | `/api/me`                                                     | mark onboarding complete                                                        |
+| GET           | `/api/orchards`                                               | orchards and blocks in the caller's scope                                       |
+| GET           | `/api/placements?orchardId&blockId&status`                    | list                                                                            |
+| GET           | `/api/placements/:id`                                         | read one                                                                        |
+| PUT           | `/api/placements/:id`                                         | create with a client-generated UUID; requires `Idempotency-Key`                 |
+| PATCH         | `/api/placements/:id`                                         | update; body carries `baseVersion`; requires `Idempotency-Key`                  |
+| DELETE        | `/api/placements/:id?baseVersion=n`                           | soft delete; requires `Idempotency-Key`                                         |
+| GET           | `/api/notices`, `/api/notices/:id`                            | list / read                                                                     |
+| POST          | `/api/notices`                                                | create draft (recipient = an assigned pollination business)                     |
+| PATCH         | `/api/notices/:id`                                            | edit draft, or revise a published notice (new revision); `baseVersion`          |
+| POST          | `/api/notices/:id/publish`, `/api/notices/:id/cancel`         | state changes; `baseVersion`                                                    |
+| DELETE        | `/api/notices/:id?baseVersion=n`                              | delete a draft                                                                  |
+| POST          | `/api/notices/:id/acknowledge`                                | body `{ revision }`; atomic, current published revision only, once per business |
+| GET           | `/api/push/public-key`                                        | VAPID public key                                                                |
+| POST / DELETE | `/api/push/subscriptions`                                     | register / remove this device                                                   |
 
 Version rules: placements start at version 1. Updates and deletes match `{ _id, scope, version: baseVersion, deletedAt: null }` and `$inc` the version in a single atomic operation; no match returns `409` with the current record if the caller may see it, otherwise `404`.
 
@@ -107,14 +107,14 @@ Helmet with a CSP that allows Google Identity Services (`script-src` and `frame-
 
 ## Design patterns
 
-| Pattern | Where |
-|---|---|
-| Repository | `server/src/modules/*/repository.ts`; `client/src/data/placementStore.ts` |
-| Command | `client/src/data/commands.ts` queued placement mutations |
-| Observer | `server/src/modules/notifications/handlers.ts` (handler registry per event type) |
-| Chain of Responsibility | Express middleware: origin → session → CSRF → role → validation |
-| State | `server/src/modules/notices/state.ts` (one behaviour object per notice state) |
-| Adapter | `server/src/modules/push/sender.ts` (`WebPushSender`, `MemoryPushSender`) |
+| Pattern                 | Where                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| Repository              | `server/src/modules/*/repository.ts`; `client/src/data/placementStore.ts`        |
+| Command                 | `client/src/data/commands.ts` queued placement mutations                         |
+| Observer                | `server/src/modules/notifications/handlers.ts` (handler registry per event type) |
+| Chain of Responsibility | Express middleware: origin → session → CSRF → role → validation                  |
+| State                   | `server/src/modules/notices/state.ts` (one behaviour object per notice state)    |
+| Adapter                 | `server/src/modules/push/sender.ts` (`WebPushSender`, `MemoryPushSender`)        |
 
 ## Client
 
