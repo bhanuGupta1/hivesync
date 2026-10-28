@@ -151,3 +151,80 @@ function PlacementForm({ existing }: { existing: LocalPlacement | null }) {
 
   return (
     <div className="stack-lg">
+      <div className="stack-sm">
+        <h1>{existing ? 'Edit placement' : 'Add placement'}</h1>
+        <p className="meta">Saved on this phone straight away; it syncs when you have signal.</p>
+      </div>
+      <form className="form stack" onSubmit={(e) => void onSubmit(e)} noValidate>
+        {saveError && (
+          <p className="alert alert-danger" role="alert">
+            <WarningIcon /> {saveError}
+          </p>
+        )}
+        <div className="field">
+          <label htmlFor={fieldId('orchardId')}>Orchard</label>
+          <select
+            id={fieldId('orchardId')}
+            value={values.orchardId}
+            disabled={!!existing}
+            onChange={(e) => setValues((v) => ({ ...v, orchardId: e.target.value, blockId: '' }))}
+            {...errorProps('orchardId')}
+          >
+            <option value="">Choose an orchard</option>
+            {orchards.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name} ({o.businessName})
+              </option>
+            ))}
+          </select>
+          {existing && (
+            <p className="hint">
+              To move hives to another orchard, record a collection and add a new placement.
+            </p>
+          )}
+          {error('orchardId')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('blockId')}>Block</label>
+          <select
+            id={fieldId('blockId')}
+            value={values.blockId}
+            disabled={!orchard}
+            onChange={(e) => set('blockId')(e.target.value)}
+            {...errorProps('blockId')}
+          >
+            <option value="">{orchard ? 'Choose a block' : 'Choose the orchard first'}</option>
+            {orchard?.blocks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code} · {b.name} ({b.variety}, {b.hectares} ha)
+              </option>
+            ))}
+          </select>
+          {error('blockId')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('hiveCount')}>Number of hives</label>
+          <div className="stepper">
+            <button
+              className="btn btn-secondary"
+              type="button"
+              aria-label="One fewer hive"
+              onClick={() => step(-1)}
+            >
+              −
+            </button>
+            <input
+              id={fieldId('hiveCount')}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={values.hiveCount}
+              onChange={(e) => set('hiveCount')(e.target.value.replace(/[^0-9]/g, ''))}
+              {...errorProps('hiveCount')}
+            />
+            <button
+              className="btn btn-secondary"
+              type="button"
+              aria-label="One more hive"
+              onClick={() => step(1)}
