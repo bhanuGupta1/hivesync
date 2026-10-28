@@ -124,3 +124,66 @@
   margin: 0;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.form {
+  max-width: var(--width-form);
+}
+
+.stepper {
+  display: flex;
+  gap: var(--space-2);
+}
+.stepper input {
+  width: 7rem;
+  text-align: center;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+.stepper .btn {
+  padding: 0;
+  width: var(--tap);
+  font-size: var(--text-lg);
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+}
+.compare th,
+.compare td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.compare .changed {
+  background: var(--warn-100);
+  color: var(--warn-800);
+  font-weight: 700;
+}
+
+.confirm-dialog {
+  max-width: min(32rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sheet);
+  color: var(--ink-900);
+}
+.confirm-dialog::backdrop {
+  background: rgb(28 25 23 / 0.45);
+}
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.back-link {
+  margin-inline-start: calc(-1 * var(--space-3));
+}
