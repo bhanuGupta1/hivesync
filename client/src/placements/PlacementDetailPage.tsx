@@ -162,3 +162,84 @@ function Actions({ placement }: { placement: LocalPlacement }) {
             </button>
             <button className="btn btn-quiet" type="button" onClick={() => setCollecting(false)}>
               Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="actions">
+          {error && (
+            <p className="alert alert-danger" role="alert">
+              <WarningIcon /> {error}
+            </p>
+          )}
+          {!placement.collectedOn && (
+            <button className="btn btn-primary" type="button" onClick={() => setCollecting(true)}>
+              Record collection
+            </button>
+          )}
+          <Link className="btn btn-secondary" to={`/hives/${placement.id}/edit`}>
+            Edit
+          </Link>
+          <button
+            className="btn btn-destructive"
+            type="button"
+            onClick={() => setConfirmRemove(true)}
+          >
+            Remove (entered by mistake)
+          </button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirmRemove}
+        title="Remove this placement?"
+        confirmLabel="Remove placement"
+        onConfirm={() => void remove()}
+        onCancel={() => setConfirmRemove(false)}
+      >
+        <p>
+          Only remove a placement that was entered by mistake. To record that the hives came out,
+          use Record collection instead.
+        </p>
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+const FIELDS = [
+  ['hiveCount', 'Hives'],
+  ['placedOn', 'Placed'],
+  ['removeBy', 'Remove by'],
+  ['collectedOn', 'Collected'],
+  ['notes', 'Notes'],
+] as const;
+
+function ConflictPanel({
+  placement,
+  orchards,
+}: {
+  placement: LocalPlacement;
+  orchards: OrchardDto[] | undefined;
+}) {
+  const { store, syncNow } = useData();
+  const server = placement.serverCopy;
+  const goneOnServer = Boolean(server?.deletedAt);
+  const blockOf = (blockId: string) => placeName(orchards, placement.orchardId, blockId).block;
+  const show = (field: (typeof FIELDS)[number][0], value: unknown) =>
+    value === null || value === '' || value === undefined
+      ? '—'
+      : field.endsWith('On') || field === 'removeBy'
+        ? formatDay(String(value))
+        : String(value);
+
+  return (
+    <section className="card stack alert-danger-card" aria-labelledby="conflict-heading">
+      <h2 id="conflict-heading" className="alert alert-danger">
+        <WarningIcon /> Someone else changed this placement too
+      </h2>
+      {placement.removing ? (
+        <p>
+          You removed this placement, but someone changed it on HiveSync first. Keep HiveSync's
+          version to undo your removal, or remove it again.
+        </p>
+      ) : goneOnServer ? (
+        <p>
