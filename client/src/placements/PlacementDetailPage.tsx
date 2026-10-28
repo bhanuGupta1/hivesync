@@ -80,3 +80,85 @@ export function PlacementDetailPage() {
           {placement.notes && (
             <>
               <dt>Notes</dt>
+              <dd>{placement.notes}</dd>
+            </>
+          )}
+          {placement.updatedAt && (
+            <>
+              <dt>Last synced change</dt>
+              <dd>{formatMoment(placement.updatedAt)}</dd>
+            </>
+          )}
+        </dl>
+      </section>
+
+      {canChange && placement.sync !== 'conflict' && placement.sync !== 'failed' && (
+        <Actions placement={placement} />
+      )}
+    </div>
+  );
+}
+
+function Actions({ placement }: { placement: LocalPlacement }) {
+  const { store } = useData();
+  const navigate = useNavigate();
+  const fieldId = useId();
+  const [collecting, setCollecting] = useState(false);
+  const [collectedOn, setCollectedOn] = useState(todayInNz());
+  const [error, setError] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const collect = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    try {
+      await store.recordCollection(placement.id, collectedOn);
+      setCollecting(false);
+    } catch (err) {
+      if (err instanceof PlacementInputError) {
+        setError(err.message);
+      } else {
+        console.error(err);
+        setError("This phone couldn't save that. Free up some storage space, then try again.");
+      }
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await store.remove(placement.id);
+      navigate('/hives', { replace: true });
+    } catch (err) {
+      console.error(err);
+      setConfirmRemove(false);
+      setError("This phone couldn't save that. Free up some storage space, then try again.");
+    }
+  };
+
+  return (
+    <section className="stack" aria-label="Actions">
+      {collecting ? (
+        <form className="card stack form" onSubmit={(e) => void collect(e)}>
+          <div className="field">
+            <label htmlFor={`${fieldId}-collected`}>Collected on</label>
+            <input
+              id={`${fieldId}-collected`}
+              type="date"
+              min={placement.placedOn}
+              value={collectedOn}
+              onChange={(e) => setCollectedOn(e.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${fieldId}-error` : undefined}
+            />
+            {error && (
+              <p className="error" id={`${fieldId}-error`}>
+                <WarningIcon size={20} /> {error}
+              </p>
+            )}
+          </div>
+          <div className="actions">
+            <button className="btn btn-primary" type="submit">
+              Save collection
+            </button>
+            <button className="btn btn-quiet" type="button" onClick={() => setCollecting(false)}>
+              Cancel
