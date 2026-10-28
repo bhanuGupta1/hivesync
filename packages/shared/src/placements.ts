@@ -50,7 +50,10 @@ export function placementDateProblems(p: {
     problems.push({ path: 'removeBy', message: 'Remove-by date cannot be before the placed date' });
   }
   if (p.collectedOn && p.collectedOn < p.placedOn) {
-    problems.push({ path: 'collectedOn', message: 'Collected date cannot be before the placed date' });
+    problems.push({
+      path: 'collectedOn',
+      message: 'Collected date cannot be before the placed date',
+    });
   }
   return problems;
 }
