@@ -59,7 +59,8 @@ export function createApp(ctx: AppContext) {
         return id;
       },
       autoLogging: { ignore: (req) => req.url === '/api/health' },
-      customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
+      customLogLevel: (_req, res, err) =>
+        err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
     }),
   );
   app.use(
@@ -78,10 +79,18 @@ export function createApp(ctx: AppContext) {
     limit: 600,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    skip: (req) => ctx.config.NODE_ENV === 'test' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
+    skip: (req) =>
+      ctx.config.NODE_ENV === 'test' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
     // Signed-in writes are limited per user; ipKeyGenerator groups IPv6 by subnet so rotating addresses can't dodge it.
     keyGenerator: (req) => req.auth?.user.id ?? ipKeyGenerator(req.ip ?? ''),
-    handler: (_req, _res, next) => next(new HttpError(429, 'rate_limited', 'Too many changes in a short time. Please wait a moment.')),
+    handler: (_req, _res, next) =>
+      next(
+        new HttpError(
+          429,
+          'rate_limited',
+          'Too many changes in a short time. Please wait a moment.',
+        ),
+      ),
   });
 
   const api = Router();
