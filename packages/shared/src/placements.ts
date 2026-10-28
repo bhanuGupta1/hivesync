@@ -3,6 +3,9 @@ import { baseVersionSchema, calendarDateSchema, objectIdSchema } from './common.
 
 export const MAX_HIVES_PER_PLACEMENT = 500;
 
+/** The most placements one list request returns; a full page means the list may be incomplete. */
+export const MAX_PLACEMENTS_LISTED = 500;
+
 const hiveCountSchema = z
   .int({ message: 'Hive count must be a whole number' })
   .min(1, 'At least one hive')
