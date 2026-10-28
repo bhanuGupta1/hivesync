@@ -243,3 +243,85 @@ function ConflictPanel({
         </p>
       ) : goneOnServer ? (
         <p>
+          This placement was removed on HiveSync while you were changing it, so your change can't be
+          applied. Keep HiveSync's version to clear it from this phone.
+        </p>
+      ) : (
+        <p>Your change is paused. Compare the two versions and choose which one to keep.</p>
+      )}
+      {server && !placement.removing && !goneOnServer && (
+        <table className="compare">
+          <thead>
+            <tr>
+              <th scope="col">Field</th>
+              <th scope="col">Your change</th>
+              <th scope="col">On HiveSync now</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Block</th>
+              <td className={placement.blockId !== server.blockId ? 'changed' : undefined}>
+                {blockOf(placement.blockId)}
+              </td>
+              <td>{blockOf(server.blockId)}</td>
+            </tr>
+            {FIELDS.map(([field, label]) => {
+              const mine = placement[field];
+              const theirs = server[field];
+              return (
+                <tr key={field}>
+                  <th scope="row">{label}</th>
+                  <td className={mine !== theirs ? 'changed' : undefined}>{show(field, mine)}</td>
+                  <td>{show(field, theirs)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <div className="actions">
+        <button
+          className="btn btn-secondary"
+          type="button"
+          onClick={() => void store.keepServerVersion(placement.id).then(syncNow)}
+        >
+          Keep HiveSync's version
+        </button>
+        {!goneOnServer && (
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => void store.reapply(placement.id).then(syncNow)}
+          >
+            {placement.removing ? 'Remove it again' : 'Apply my change again'}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function FailedPanel({ placement }: { placement: LocalPlacement }) {
+  const { store } = useData();
+  const navigate = useNavigate();
+  return (
+    <section className="card stack" aria-labelledby="failed-heading">
+      <h2 id="failed-heading" className="alert alert-danger">
+        <WarningIcon /> This change couldn't be saved
+      </h2>
+      <p>{placement.problem ?? 'HiveSync refused this change.'}</p>
+      <div className="actions">
+        <button
+          className="btn btn-destructive"
+          type="button"
+          onClick={() =>
+            void store.discard(placement.id).then(() => navigate('/hives', { replace: true }))
+          }
+        >
+          Discard my change
+        </button>
+      </div>
+    </section>
+  );
+}
