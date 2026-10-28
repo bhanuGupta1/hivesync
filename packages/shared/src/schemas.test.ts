@@ -12,7 +12,13 @@ const orchardId = '64b7f0c2a1b2c3d4e5f60718';
 const blockId = '64b7f0c2a1b2c3d4e5f60719';
 
 describe('placementCreateSchema', () => {
-  const valid = { orchardId, blockId, hiveCount: 12, placedOn: '2026-10-12', removeBy: '2026-11-02' };
+  const valid = {
+    orchardId,
+    blockId,
+    hiveCount: 12,
+    placedOn: '2026-10-12',
+    removeBy: '2026-11-02',
+  };
 
   it('accepts a complete placement', () => {
     expect(placementCreateSchema.safeParse(valid).success).toBe(true);
@@ -33,8 +39,12 @@ describe('placementCreateSchema', () => {
   });
 
   it('rejects malformed ids and dates', () => {
-    expect(placementCreateSchema.safeParse({ ...valid, orchardId: { $ne: null } }).success).toBe(false);
-    expect(placementCreateSchema.safeParse({ ...valid, placedOn: '12/10/2026' }).success).toBe(false);
+    expect(placementCreateSchema.safeParse({ ...valid, orchardId: { $ne: null } }).success).toBe(
+      false,
+    );
+    expect(placementCreateSchema.safeParse({ ...valid, placedOn: '12/10/2026' }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -45,15 +55,23 @@ describe('placementUpdateSchema', () => {
   });
 
   it('allows clearing the collected date', () => {
-    expect(placementUpdateSchema.safeParse({ baseVersion: 1, collectedOn: null }).success).toBe(true);
+    expect(placementUpdateSchema.safeParse({ baseVersion: 1, collectedOn: null }).success).toBe(
+      true,
+    );
   });
 });
 
 describe('placementDateProblems', () => {
   it('reports collected dates before placement', () => {
     expect(
-      placementDateProblems({ placedOn: '2026-10-10', removeBy: '2026-10-20', collectedOn: '2026-10-09' }),
-    ).toEqual([{ path: 'collectedOn', message: 'Collected date cannot be before the placed date' }]);
+      placementDateProblems({
+        placedOn: '2026-10-10',
+        removeBy: '2026-10-20',
+        collectedOn: '2026-10-09',
+      }),
+    ).toEqual([
+      { path: 'collectedOn', message: 'Collected date cannot be before the placed date' },
+    ]);
   });
 
   it('returns nothing for consistent dates', () => {
@@ -83,11 +101,15 @@ describe('notice schemas', () => {
   });
 
   it('requires an explicit UTC offset on times', () => {
-    expect(noticeCreateSchema.safeParse({ ...valid, plannedStart: '2026-10-20T06:00:00' }).success).toBe(false);
+    expect(
+      noticeCreateSchema.safeParse({ ...valid, plannedStart: '2026-10-20T06:00:00' }).success,
+    ).toBe(false);
   });
 
   it('checks start/finish order on partial updates only when both are present', () => {
-    expect(noticeUpdateSchema.safeParse({ baseVersion: 0, plannedEnd: valid.plannedEnd }).success).toBe(true);
+    expect(
+      noticeUpdateSchema.safeParse({ baseVersion: 0, plannedEnd: valid.plannedEnd }).success,
+    ).toBe(true);
     expect(
       noticeUpdateSchema.safeParse({
         baseVersion: 0,
@@ -101,7 +123,11 @@ describe('notice schemas', () => {
 describe('pushSubscriptionSchema', () => {
   it('only accepts HTTPS endpoints', () => {
     const keys = { p256dh: 'BElongkey', auth: 'authsecret' };
-    expect(pushSubscriptionSchema.safeParse({ endpoint: 'https://fcm.googleapis.com/x', keys }).success).toBe(true);
-    expect(pushSubscriptionSchema.safeParse({ endpoint: 'http://evil.test/x', keys }).success).toBe(false);
+    expect(
+      pushSubscriptionSchema.safeParse({ endpoint: 'https://fcm.googleapis.com/x', keys }).success,
+    ).toBe(true);
+    expect(pushSubscriptionSchema.safeParse({ endpoint: 'http://evil.test/x', keys }).success).toBe(
+      false,
+    );
   });
 });
