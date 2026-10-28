@@ -19,21 +19,21 @@ The one job of the interface: make it obvious, at a glance, **where hives are, w
 
 One accent, one neutral family, three semantic colours.
 
-| Token | Value | Use |
-|---|---|---|
-| `--accent-600` | `#B45309` | Primary actions (orange invites action). White text on it is 5.0:1. |
-| `--accent-700` | `#92400E` | Primary hover / pressed |
-| `--accent-50` | `#FFF7ED` | Selected backgrounds, honeycomb tint |
-| `--ink-900` | `#1C1917` | Headings and body text |
-| `--ink-700` | `#44403C` | Secondary text (10.3:1 on white) |
-| `--ink-500` | `#78716C` | Meta text only at 15px+ (4.8:1 on white, 4.6:1 on canvas) |
-| `--line` | `#D6D3D1` | Decorative dividers only (1.5:1, never the sole boundary of a control) |
-| `--field-border` | `#78716C` | Input and control borders (4.8:1 against `--surface`) |
-| `--surface` | `#FFFFFF` | Cards, sheets |
-| `--canvas` | `#FAFAF9` | App background (warm stone) |
-| `--ok-700` / `--ok-50` | `#15803D` / `#F0FDF4` | Synced, acknowledged, collected (green = healthy, calm) |
-| `--warn-800` / `--warn-100` | `#854D0E` / `#FEF9C3` | Pending sync, due soon (yellow used sparingly, always with dark text) |
-| `--danger-700` / `--danger-50` | `#B91C1C` / `#FEF2F2` | Cancelled, conflict, destructive actions (red = caution) |
+| Token                          | Value                 | Use                                                                    |
+| ------------------------------ | --------------------- | ---------------------------------------------------------------------- |
+| `--accent-600`                 | `#B45309`             | Primary actions (orange invites action). White text on it is 5.0:1.    |
+| `--accent-700`                 | `#92400E`             | Primary hover / pressed                                                |
+| `--accent-50`                  | `#FFF7ED`             | Selected backgrounds, honeycomb tint                                   |
+| `--ink-900`                    | `#1C1917`             | Headings and body text                                                 |
+| `--ink-700`                    | `#44403C`             | Secondary text (10.3:1 on white)                                       |
+| `--ink-500`                    | `#78716C`             | Meta text only at 15px+ (4.8:1 on white, 4.6:1 on canvas)              |
+| `--line`                       | `#D6D3D1`             | Decorative dividers only (1.5:1, never the sole boundary of a control) |
+| `--field-border`               | `#78716C`             | Input and control borders (4.8:1 against `--surface`)                  |
+| `--surface`                    | `#FFFFFF`             | Cards, sheets                                                          |
+| `--canvas`                     | `#FAFAF9`             | App background (warm stone)                                            |
+| `--ok-700` / `--ok-50`         | `#15803D` / `#F0FDF4` | Synced, acknowledged, collected (green = healthy, calm)                |
+| `--warn-800` / `--warn-100`    | `#854D0E` / `#FEF9C3` | Pending sync, due soon (yellow used sparingly, always with dark text)  |
+| `--danger-700` / `--danger-50` | `#B91C1C` / `#FEF2F2` | Cancelled, conflict, destructive actions (red = caution)               |
 
 No blue anywhere. No gradients. No colour-only status.
 
