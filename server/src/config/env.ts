@@ -24,20 +24,34 @@ const schema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
-    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
     /** Built client to serve from the same origin in production (e.g. ../client/dist). */
     CLIENT_DIST: z.string().default(''),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.ENABLE_DEV_LOGIN) {
-      ctx.addIssue({ code: 'custom', path: ['ENABLE_DEV_LOGIN'], message: 'Dev login cannot be enabled in production' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ENABLE_DEV_LOGIN'],
+        message: 'Dev login cannot be enabled in production',
+      });
     }
     if (env.NODE_ENV === 'production' && !env.GOOGLE_CLIENT_ID) {
-      ctx.addIssue({ code: 'custom', path: ['GOOGLE_CLIENT_ID'], message: 'GOOGLE_CLIENT_ID is required in production' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_CLIENT_ID'],
+        message: 'GOOGLE_CLIENT_ID is required in production',
+      });
     }
     if (env.SESSION_SECRET === env.CSRF_SECRET) {
-      ctx.addIssue({ code: 'custom', path: ['CSRF_SECRET'], message: 'CSRF_SECRET must differ from SESSION_SECRET' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CSRF_SECRET'],
+        message: 'CSRF_SECRET must differ from SESSION_SECRET',
+      });
     }
   });
 
@@ -46,7 +60,9 @@ export type Config = z.infer<typeof schema>;
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const result = schema.safeParse(env);
   if (!result.success) {
-    const problems = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('\n  ');
+    const problems = result.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('\n  ');
     throw new Error(`invalid configuration:\n  ${problems}`);
   }
   return result.data;
