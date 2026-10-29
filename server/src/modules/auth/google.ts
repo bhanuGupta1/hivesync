@@ -27,7 +27,8 @@ export function createGoogleVerifier(clientId: string): GoogleVerifier {
       } catch {
         throw new GoogleTokenError('Google could not verify this sign-in');
       }
-      if (!payload?.sub || !payload.email) throw new GoogleTokenError('Google sign-in is missing account details');
+      if (!payload?.sub || !payload.email)
+        throw new GoogleTokenError('Google sign-in is missing account details');
       return {
         sub: payload.sub,
         email: payload.email.toLowerCase(),
