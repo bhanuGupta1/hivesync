@@ -26,7 +26,14 @@ export function authRoutes(ctx: AppContext) {
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skip: () => ctx.config.NODE_ENV === 'test',
-    handler: (_req, _res, next) => next(new HttpError(429, 'rate_limited', 'Too many sign-in attempts. Try again in a few minutes.')),
+    handler: (_req, _res, next) =>
+      next(
+        new HttpError(
+          429,
+          'rate_limited',
+          'Too many sign-in attempts. Try again in a few minutes.',
+        ),
+      ),
   });
 
   async function startSession(user: UserDoc, req: Request, res: Response): Promise<SessionDto> {
@@ -47,14 +54,19 @@ export function authRoutes(ctx: AppContext) {
   router.get('/nonce', (_req, res) => {
     const { nonce, cookie } = ctx.tokens.createLoginNonce();
     res.cookie(LOGIN_COOKIE, cookie, { ...loginCookie, maxAge: LOGIN_NONCE_TTL_SECONDS * 1000 });
-    res.json({ nonce, googleClientId: ctx.config.GOOGLE_CLIENT_ID || null, devLogin: devLoginEnabled(ctx) });
+    res.json({
+      nonce,
+      googleClientId: ctx.config.GOOGLE_CLIENT_ID || null,
+      devLogin: devLoginEnabled(ctx),
+    });
   });
 
   router.post('/google', signInLimiter, async (req, res) => {
     const { credential } = parse(googleLoginSchema, req.body);
     const expectedNonce = ctx.tokens.readLoginNonce(req.cookies?.[LOGIN_COOKIE]);
     res.clearCookie(LOGIN_COOKIE, loginCookie);
-    if (!expectedNonce) throw new HttpError(400, 'bad_request', 'Sign-in expired. Please try again.');
+    if (!expectedNonce)
+      throw new HttpError(400, 'bad_request', 'Sign-in expired. Please try again.');
 
     let identity;
     try {
@@ -63,7 +75,8 @@ export function authRoutes(ctx: AppContext) {
       if (err instanceof GoogleTokenError) throw new HttpError(401, 'unauthenticated', err.message);
       throw err;
     }
-    if (identity.nonce !== expectedNonce) throw new HttpError(400, 'bad_request', 'Sign-in could not be confirmed. Please try again.');
+    if (identity.nonce !== expectedNonce)
+      throw new HttpError(400, 'bad_request', 'Sign-in could not be confirmed. Please try again.');
     if (!identity.emailVerified) throw forbidden('Your Google email address is not verified');
 
     // Identity is Google's stable subject id. A pre-registered user is linked to it once, by
@@ -74,7 +87,10 @@ export function authRoutes(ctx: AppContext) {
       { $set: { googleSub: identity.sub } },
       { returnDocument: 'after' },
     );
-    if (!user) throw forbidden("This Google account isn't registered with HiveSync. Ask your business to add you.");
+    if (!user)
+      throw forbidden(
+        "This Google account isn't registered with HiveSync. Ask your business to add you.",
+      );
     if (!user.active) throw forbidden('This account is no longer active');
 
     res.json(await startSession(user, req, res));
@@ -93,12 +109,18 @@ export function authRoutes(ctx: AppContext) {
 
   router.get('/me', auth, async (req, res) => {
     const { user, sessionId } = req.auth!;
-    const body: SessionDto = { user: await toUserDto(user), csrfToken: ctx.tokens.csrfTokenFor(sessionId) };
+    const body: SessionDto = {
+      user: await toUserDto(user),
+      csrfToken: ctx.tokens.csrfTokenFor(sessionId),
+    };
     res.json(body);
   });
 
   router.post('/logout', auth, requireCsrf(ctx.tokens), async (req, res) => {
-    await SessionModel.updateOne({ _id: req.auth!.sessionId }, { $set: { revokedAt: ctx.clock.now() } });
+    await SessionModel.updateOne(
+      { _id: req.auth!.sessionId },
+      { $set: { revokedAt: ctx.clock.now() } },
+    );
     res.clearCookie(SESSION_COOKIE, sessionCookie);
     res.status(204).end();
   });
