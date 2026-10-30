@@ -2,7 +2,11 @@ import type { NoticeContent, NoticeDto, NoticeHistoryEntry } from '@hivesync/sha
 import { UserModel } from '../users/model.js';
 import type { Notice } from './model.js';
 
-export type NoticeRecord = Notice & { _id: { toString(): string }; createdAt: Date; updatedAt: Date };
+export type NoticeRecord = Notice & {
+  _id: { toString(): string };
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 interface StoredContent {
   blockId: { toString(): string };
@@ -35,7 +39,12 @@ export async function toNoticeDtos(notices: NoticeRecord[]): Promise<NoticeDto[]
 
   return notices.map((n) => {
     const history: NoticeHistoryEntry[] = [
-      { type: 'created' as const, at: n.createdAt.toISOString(), userName: nameOf(n.createdBy), revision: null },
+      {
+        type: 'created' as const,
+        at: n.createdAt.toISOString(),
+        userName: nameOf(n.createdBy),
+        revision: null,
+      },
       ...n.revisions.map((r) => ({
         type: r.number === 1 ? ('published' as const) : ('revised' as const),
         at: r.publishedAt.toISOString(),
@@ -49,7 +58,14 @@ export async function toNoticeDtos(notices: NoticeRecord[]): Promise<NoticeDto[]
         revision: a.revision,
       })),
       ...(n.cancelledAt
-        ? [{ type: 'cancelled' as const, at: n.cancelledAt.toISOString(), userName: '', revision: n.currentRevision ?? null }]
+        ? [
+            {
+              type: 'cancelled' as const,
+              at: n.cancelledAt.toISOString(),
+              userName: '',
+              revision: n.currentRevision ?? null,
+            },
+          ]
         : []),
     ].sort((a, b) => b.at.localeCompare(a.at));
 
@@ -73,7 +89,9 @@ export async function toNoticeDtos(notices: NoticeRecord[]): Promise<NoticeDto[]
         userName: nameOf(a.userId),
         at: a.at.toISOString(),
       })),
-      acknowledged: n.currentRevision != null && n.acknowledgements.some((a) => a.revision === n.currentRevision),
+      acknowledged:
+        n.currentRevision != null &&
+        n.acknowledgements.some((a) => a.revision === n.currentRevision),
       cancelledAt: n.cancelledAt ? n.cancelledAt.toISOString() : null,
       history,
       createdBy: n.createdBy.toString(),
