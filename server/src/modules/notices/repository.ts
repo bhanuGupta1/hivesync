@@ -24,7 +24,9 @@ export class NoticeRepository {
 
   findVisible(user: UserDoc, id: string, session?: ClientSession) {
     if (!Types.ObjectId.isValid(id)) return Promise.resolve(null);
-    return NoticeModel.findOne({ _id: id, ...this.readScope(user) }).session(session ?? null) as unknown as Promise<NoticeDoc | null>;
+    return NoticeModel.findOne({ _id: id, ...this.readScope(user) }).session(
+      session ?? null,
+    ) as unknown as Promise<NoticeDoc | null>;
   }
 
   /** A notice owned by the manager's business, loaded for changing inside a transaction. */
@@ -45,7 +47,13 @@ export class NoticeRepository {
    * Adds an acknowledgement only if the revision is still the current published one and this
    * business hasn't acknowledged it yet. Returns null when nothing changed.
    */
-  acknowledgeCurrent(user: UserDoc, id: string, revision: number, at: Date, session: ClientSession) {
+  acknowledgeCurrent(
+    user: UserDoc,
+    id: string,
+    revision: number,
+    at: Date,
+    session: ClientSession,
+  ) {
     return NoticeModel.findOneAndUpdate(
       {
         _id: id,
