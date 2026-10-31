@@ -76,7 +76,8 @@ export async function seedDatabase({ now, beekeeperEmail, managerEmail }: SeedOp
   const { businesses: b, users: u, orchards: o, blocks: k, placements: p, notices: n } = SEED;
   const nz = DateTime.fromJSDate(now, { zone: 'Pacific/Auckland' });
   const day = (offset: number) => nz.plus({ days: offset }).toISODate()!;
-  const at = (offset: number, hour: number) => nz.plus({ days: offset }).set({ hour, minute: 0, second: 0, millisecond: 0 }).toJSDate();
+  const at = (offset: number, hour: number) =>
+    nz.plus({ days: offset }).set({ hour, minute: 0, second: 0, millisecond: 0 }).toJSDate();
 
   await BusinessModel.insertMany([
     { _id: b.kauri, name: 'Kauri Pollination Ltd', kind: 'pollination' },
@@ -86,11 +87,41 @@ export async function seedDatabase({ now, beekeeperEmail, managerEmail }: SeedOp
   ]);
 
   await UserModel.insertMany([
-    { _id: u.aroha.id, email: beekeeperEmail || u.aroha.email, name: 'Aroha Ngata', role: 'beekeeper', businessId: b.kauri },
-    { _id: u.mere.id, email: u.mere.email, name: 'Mere Tapsell', role: 'beekeeper', businessId: b.kauri },
-    { _id: u.sam.id, email: u.sam.email, name: 'Sam Patel', role: 'beekeeper', businessId: b.pukehina },
-    { _id: u.grant.id, email: managerEmail || u.grant.email, name: 'Grant Mitchell', role: 'orchardManager', businessId: b.tePukeGold },
-    { _id: u.lisa.id, email: u.lisa.email, name: 'Lisa Chen', role: 'orchardManager', businessId: b.pongakawa },
+    {
+      _id: u.aroha.id,
+      email: beekeeperEmail || u.aroha.email,
+      name: 'Aroha Ngata',
+      role: 'beekeeper',
+      businessId: b.kauri,
+    },
+    {
+      _id: u.mere.id,
+      email: u.mere.email,
+      name: 'Mere Tapsell',
+      role: 'beekeeper',
+      businessId: b.kauri,
+    },
+    {
+      _id: u.sam.id,
+      email: u.sam.email,
+      name: 'Sam Patel',
+      role: 'beekeeper',
+      businessId: b.pukehina,
+    },
+    {
+      _id: u.grant.id,
+      email: managerEmail || u.grant.email,
+      name: 'Grant Mitchell',
+      role: 'orchardManager',
+      businessId: b.tePukeGold,
+    },
+    {
+      _id: u.lisa.id,
+      email: u.lisa.email,
+      name: 'Lisa Chen',
+      role: 'orchardManager',
+      businessId: b.pongakawa,
+    },
   ]);
 
   await OrchardModel.insertMany([
@@ -128,7 +159,15 @@ export async function seedDatabase({ now, beekeeperEmail, managerEmail }: SeedOp
     },
   ]);
 
-  const placement = (_id: string, orchardId: Types.ObjectId, blockId: Types.ObjectId, hiveCount: number, placed: number, remove: number, notes = '') => ({
+  const placement = (
+    _id: string,
+    orchardId: Types.ObjectId,
+    blockId: Types.ObjectId,
+    hiveCount: number,
+    placed: number,
+    remove: number,
+    notes = '',
+  ) => ({
     _id,
     orchardId,
     blockId,
@@ -156,33 +195,42 @@ export async function seedDatabase({ now, beekeeperEmail, managerEmail }: SeedOp
     plannedEnd: at(8, 9),
     beePrecautions: precautions,
   };
-  await NoticeModel.insertMany([
-    {
-      _id: n.k3Published,
-      orchardId: o.number3Road,
-      orchardBusinessId: b.tePukeGold,
-      recipientBusinessId: b.kauri,
-      state: 'published',
-      content: published,
-      revisions: [{ number: 1, ...published, publishedAt: at(-2, 15), publishedBy: u.grant.id }],
-      currentRevision: 1,
-      acknowledgements: [],
-      createdBy: u.grant.id,
-      version: 2,
-      createdAt: at(-2, 14),
-      updatedAt: at(-2, 15),
-    },
-    {
-      _id: n.k2Draft,
-      orchardId: o.number3Road,
-      orchardBusinessId: b.tePukeGold,
-      recipientBusinessId: b.kauri,
-      state: 'draft',
-      content: { blockId: k.k2, product: 'Copper hydroxide', plannedStart: at(14, 6), plannedEnd: at(14, 8), beePrecautions: precautions },
-      createdBy: u.grant.id,
-      version: 1,
-      createdAt: at(-1, 10),
-      updatedAt: at(-1, 10),
-    },
-  ], { timestamps: false });
+  await NoticeModel.insertMany(
+    [
+      {
+        _id: n.k3Published,
+        orchardId: o.number3Road,
+        orchardBusinessId: b.tePukeGold,
+        recipientBusinessId: b.kauri,
+        state: 'published',
+        content: published,
+        revisions: [{ number: 1, ...published, publishedAt: at(-2, 15), publishedBy: u.grant.id }],
+        currentRevision: 1,
+        acknowledgements: [],
+        createdBy: u.grant.id,
+        version: 2,
+        createdAt: at(-2, 14),
+        updatedAt: at(-2, 15),
+      },
+      {
+        _id: n.k2Draft,
+        orchardId: o.number3Road,
+        orchardBusinessId: b.tePukeGold,
+        recipientBusinessId: b.kauri,
+        state: 'draft',
+        content: {
+          blockId: k.k2,
+          product: 'Copper hydroxide',
+          plannedStart: at(14, 6),
+          plannedEnd: at(14, 8),
+          beePrecautions: precautions,
+        },
+        createdBy: u.grant.id,
+        version: 1,
+        createdAt: at(-1, 10),
+        updatedAt: at(-1, 10),
+      },
+    ],
+    { timestamps: false },
+  );
 }
