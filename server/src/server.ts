@@ -16,7 +16,10 @@ const ctx: AppContext = {
   config,
   logger,
   clock: systemClock,
-  tokens: createTokenService({ sessionSecret: config.SESSION_SECRET, csrfSecret: config.CSRF_SECRET }, systemClock),
+  tokens: createTokenService(
+    { sessionSecret: config.SESSION_SECRET, csrfSecret: config.CSRF_SECRET },
+    systemClock,
+  ),
   google: createGoogleVerifier(config.GOOGLE_CLIENT_ID),
   push: new WebPushSender({
     publicKey: config.VAPID_PUBLIC_KEY,
