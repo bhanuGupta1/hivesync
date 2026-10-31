@@ -22,7 +22,13 @@ export function isAllowedPushEndpoint(endpoint: string) {
   } catch {
     return false;
   }
-  return url.protocol === 'https:' && !url.username && !url.password && !url.port && PUSH_HOSTS.some((h) => h.test(url.hostname));
+  return (
+    url.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    PUSH_HOSTS.some((h) => h.test(url.hostname))
+  );
 }
 
 export function pushRoutes(ctx: AppContext) {
@@ -40,7 +46,8 @@ export function pushRoutes(ctx: AppContext) {
     const user = currentUser(req);
     const existing = await PushSubscriptionModel.findOne({ endpoint: input.endpoint });
     // A device's endpoint belongs to one account; another account can't take it over.
-    if (existing && !existing.userId.equals(user._id)) throw forbidden('This device is registered to another account');
+    if (existing && !existing.userId.equals(user._id))
+      throw forbidden('This device is registered to another account');
     await PushSubscriptionModel.updateOne(
       { endpoint: input.endpoint },
       { $set: { userId: user._id, keys: input.keys } },
