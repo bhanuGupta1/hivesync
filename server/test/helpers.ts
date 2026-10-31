@@ -37,8 +37,13 @@ export class FakeGoogle implements GoogleVerifier {
       throw new GoogleTokenError('Google could not verify this sign-in');
     }
   }
-  static credential(identity: Partial<GoogleIdentity> & { sub: string; email: string; nonce?: string }) {
-    return JSON.stringify({ emailVerified: true, name: identity.email, ...identity }).padEnd(24, ' ');
+  static credential(
+    identity: Partial<GoogleIdentity> & { sub: string; email: string; nonce?: string },
+  ) {
+    return JSON.stringify({ emailVerified: true, name: identity.email, ...identity }).padEnd(
+      24,
+      ' ',
+    );
   }
 }
 
@@ -75,7 +80,10 @@ export function useTestEnv(): TestEnv {
       config,
       logger: createLogger('silent'),
       clock: env.clock,
-      tokens: createTokenService({ sessionSecret: config.SESSION_SECRET, csrfSecret: config.CSRF_SECRET }, env.clock),
+      tokens: createTokenService(
+        { sessionSecret: config.SESSION_SECRET, csrfSecret: config.CSRF_SECRET },
+        env.clock,
+      ),
       google: new FakeGoogle(),
       push: env.push,
     };
@@ -104,7 +112,11 @@ export interface SignedIn {
 
 export async function signIn(env: TestEnv, email: string): Promise<SignedIn> {
   const agent = request.agent(env.app);
-  const res = await agent.post('/api/auth/dev-login').set('Origin', CLIENT_ORIGIN).send({ email }).expect(200);
+  const res = await agent
+    .post('/api/auth/dev-login')
+    .set('Origin', CLIENT_ORIGIN)
+    .send({ email })
+    .expect(200);
   return { agent, csrf: res.body.csrfToken as string };
 }
 
@@ -113,5 +125,6 @@ export function writeHeaders(session: SignedIn, extra: Record<string, string> = 
   return { Origin: CLIENT_ORIGIN, 'X-CSRF-Token': session.csrf, ...extra };
 }
 
-export const hoursFromStart = (h: number) => new Date(START.getTime() + h * 3_600_000).toISOString();
+export const hoursFromStart = (h: number) =>
+  new Date(START.getTime() + h * 3_600_000).toISOString();
 export const key = () => randomUUID();
