@@ -32,7 +32,10 @@ export class WebPushSender implements PushSender {
   async send(subscription: StoredSubscription, message: PushMessage): Promise<SendOutcome> {
     try {
       // web-push encrypts the payload with the subscription keys and signs the request with VAPID.
-      await webpush.sendNotification(subscription, JSON.stringify(message), { TTL: 60 * 60 * 24, urgency: 'high' });
+      await webpush.sendNotification(subscription, JSON.stringify(message), {
+        TTL: 60 * 60 * 24,
+        urgency: 'high',
+      });
       return 'sent';
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode;
