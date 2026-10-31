@@ -12,7 +12,12 @@ const orchardSchema = new Schema(
     name: { type: String, required: true, trim: true },
     region: { type: String, required: true, trim: true },
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true, index: true },
-    pollinatorBusinessIds: { type: [Schema.Types.ObjectId], ref: 'Business', default: [], index: true },
+    pollinatorBusinessIds: {
+      type: [Schema.Types.ObjectId],
+      ref: 'Business',
+      default: [],
+      index: true,
+    },
     blocks: { type: [blockSchema], default: [] },
   },
   { timestamps: true },
