@@ -25,7 +25,10 @@ export class OrchardRepository {
   /** The block, if the beekeeper's business is currently assigned to its orchard. */
   async findAssignedBlock(user: UserDoc, orchardId: string, blockId: string) {
     if (!Types.ObjectId.isValid(orchardId)) return null;
-    const orchard = await OrchardModel.findOne({ _id: orchardId, pollinatorBusinessIds: user.businessId });
+    const orchard = await OrchardModel.findOne({
+      _id: orchardId,
+      pollinatorBusinessIds: user.businessId,
+    });
     return this.withBlock(orchard, blockId);
   }
 
@@ -42,7 +45,9 @@ export class OrchardRepository {
 
   async toDtos(orchards: OrchardDoc[]): Promise<OrchardDto[]> {
     const businessIds = [
-      ...new Set(orchards.flatMap((o) => [o.businessId.toString(), ...o.pollinatorBusinessIds.map(String)])),
+      ...new Set(
+        orchards.flatMap((o) => [o.businessId.toString(), ...o.pollinatorBusinessIds.map(String)]),
+      ),
     ];
     const businesses = await BusinessModel.find({ _id: { $in: businessIds } }).lean();
     const names = new Map(businesses.map((b) => [b._id.toString(), b.name]));
@@ -52,8 +57,17 @@ export class OrchardRepository {
       region: o.region,
       businessId: o.businessId.toString(),
       businessName: names.get(o.businessId.toString()) ?? '',
-      pollinators: o.pollinatorBusinessIds.map((id) => ({ id: id.toString(), name: names.get(id.toString()) ?? '' })),
-      blocks: o.blocks.map((b) => ({ id: b._id.toString(), code: b.code, name: b.name, variety: b.variety, hectares: b.hectares })),
+      pollinators: o.pollinatorBusinessIds.map((id) => ({
+        id: id.toString(),
+        name: names.get(id.toString()) ?? '',
+      })),
+      blocks: o.blocks.map((b) => ({
+        id: b._id.toString(),
+        code: b.code,
+        name: b.name,
+        variety: b.variety,
+        hectares: b.hectares,
+      })),
     }));
   }
 
