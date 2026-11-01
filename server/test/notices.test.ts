@@ -207,15 +207,24 @@ describe('acknowledging, revising and cancelling', () => {
     expect(revised.body.acknowledgements).toHaveLength(1);
     expect(await OutboxModel.countDocuments({ type: 'notice.revised' })).toBe(1);
 
-    const stale = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 });
+    const stale = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 });
     expect(stale.status).toBe(409);
-    const ok = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 2 });
+    const ok = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 2 });
     expect(ok.body.acknowledged).toBe(true);
   });
 
   it('treats a revision with no real change as a no-op', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
-    const res = await grant.agent.patch(`/api/notices/${k3}`).set(writeHeaders(grant)).send({ baseVersion: 2, product: 'Spirotetramat 100 SC' });
+    const res = await grant.agent
+      .patch(`/api/notices/${k3}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 2, product: 'Spirotetramat 100 SC' });
     expect(res.body).toMatchObject({ currentRevision: 1, version: 2 });
   });
 
@@ -232,7 +241,10 @@ describe('acknowledging, revising and cancelling', () => {
   it('cancels at any time, keeps history and then refuses further changes', async () => {
     env.clock.advance(8 * 24 * 3_600_000 - 3_600_000); // one hour before the spray
     const grant = await signIn(env, SEED.users.grant.email);
-    const cancelled = await grant.agent.post(`/api/notices/${k3}/cancel`).set(writeHeaders(grant)).send({ baseVersion: 2 });
+    const cancelled = await grant.agent
+      .post(`/api/notices/${k3}/cancel`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 2 });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.state).toBe('cancelled');
     expect(cancelled.body.revisions).toHaveLength(1);
@@ -241,10 +253,17 @@ describe('acknowledging, revising and cancelling', () => {
     const seen = await aroha.agent.get(`/api/notices/${k3}`).expect(200);
     expect(seen.body.state).toBe('cancelled');
 
-    const edit = await grant.agent.patch(`/api/notices/${k3}`).set(writeHeaders(grant)).send({ baseVersion: 3, product: 'Copper' });
+    const edit = await grant.agent
+      .patch(`/api/notices/${k3}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 3, product: 'Copper' });
     expect(edit.status).toBe(409);
     expect(edit.body.error.code).toBe('invalid_transition');
-    await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 }).expect(409);
+    await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 })
+      .expect(409);
   });
 
   it("hides another orchard business's notices", async () => {
@@ -256,7 +275,14 @@ describe('acknowledging, revising and cancelling', () => {
   it('reports history newest first', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
     env.clock.advance(60_000);
-    const res = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 });
-    expect(res.body.history.map((h: { type: string }) => h.type)).toEqual(['acknowledged', 'published', 'created']);
+    const res = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 });
+    expect(res.body.history.map((h: { type: string }) => h.type)).toEqual([
+      'acknowledged',
+      'published',
+      'created',
+    ]);
   });
 });
