@@ -16,7 +16,10 @@ const body = (over: Record<string, unknown> = {}) => ({
 });
 
 function create(s: SignedIn, payload = body(), idempotencyKey = key(), id = NEW_ID) {
-  return s.agent.put(`/api/placements/${id}`).set(writeHeaders(s, { 'Idempotency-Key': idempotencyKey })).send(payload);
+  return s.agent
+    .put(`/api/placements/${id}`)
+    .set(writeHeaders(s, { 'Idempotency-Key': idempotencyKey }))
+    .send(payload);
 }
 
 describe('creating placements', () => {
@@ -51,7 +54,10 @@ describe('creating placements', () => {
 
   it('requires an Idempotency-Key', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
-    const res = await aroha.agent.put(`/api/placements/${NEW_ID}`).set(writeHeaders(aroha)).send(body());
+    const res = await aroha.agent
+      .put(`/api/placements/${NEW_ID}`)
+      .set(writeHeaders(aroha))
+      .send(body());
     expect(res.status).toBe(400);
   });
 
@@ -66,12 +72,17 @@ describe('creating placements', () => {
     const res = await create(aroha, body(over));
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('validation_failed');
-    expect(res.body.error.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.any(String) })]));
+    expect(res.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: expect.any(String) })]),
+    );
   });
 
   it('refuses orchards the business is not assigned to', async () => {
     const sam = await signIn(env, SEED.users.sam.email);
-    const res = await create(sam, body({ orchardId: SEED.orchards.maketu.toString(), blockId: SEED.blocks.m1.toString() }));
+    const res = await create(
+      sam,
+      body({ orchardId: SEED.orchards.maketu.toString(), blockId: SEED.blocks.m1.toString() }),
+    );
     expect(res.status).toBe(403);
   });
 
@@ -83,7 +94,10 @@ describe('creating placements', () => {
 
   it('stops working on an orchard once the assignment is removed', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
-    await OrchardModel.updateOne({ _id: SEED.orchards.number3Road }, { $pull: { pollinatorBusinessIds: SEED.businesses.kauri } });
+    await OrchardModel.updateOne(
+      { _id: SEED.orchards.number3Road },
+      { $pull: { pollinatorBusinessIds: SEED.businesses.kauri } },
+    );
     expect((await create(aroha)).status).toBe(403);
   });
 
@@ -109,18 +123,27 @@ describe('reading placements', () => {
 
   it("shows an orchard manager the placements on their business's orchards only", async () => {
     const grant = await signIn(env, SEED.users.grant.email);
-    const ids = (await grant.agent.get('/api/placements').expect(200)).body.map((p: { id: string }) => p.id);
+    const ids = (await grant.agent.get('/api/placements').expect(200)).body.map(
+      (p: { id: string }) => p.id,
+    );
     expect(ids.sort()).toEqual([SEED.placements.k1, SEED.placements.k3, SEED.placements.p2].sort());
 
     const lisa = await signIn(env, SEED.users.lisa.email);
-    const lisaIds = (await lisa.agent.get('/api/placements').expect(200)).body.map((p: { id: string }) => p.id);
+    const lisaIds = (await lisa.agent.get('/api/placements').expect(200)).body.map(
+      (p: { id: string }) => p.id,
+    );
     expect(lisaIds).toEqual([SEED.placements.m1]);
   });
 
   it('filters by orchard and status, soonest remove-by first', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
-    const res = await aroha.agent.get('/api/placements').query({ orchardId: SEED.orchards.number3Road.toString(), status: 'active' });
-    expect(res.body.map((p: { id: string }) => p.id)).toEqual([SEED.placements.k1, SEED.placements.k3]);
+    const res = await aroha.agent
+      .get('/api/placements')
+      .query({ orchardId: SEED.orchards.number3Road.toString(), status: 'active' });
+    expect(res.body.map((p: { id: string }) => p.id)).toEqual([
+      SEED.placements.k1,
+      SEED.placements.k3,
+    ]);
   });
 
   it("hides another business's placement as not found", async () => {
@@ -137,7 +160,11 @@ describe('updating and removing placements', () => {
       .set(writeHeaders(aroha, { 'Idempotency-Key': key() }))
       .send({ baseVersion: 1, hiveCount: 22 });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ hiveCount: 22, version: 2, updatedBy: SEED.users.aroha.id.toString() });
+    expect(res.body).toMatchObject({
+      hiveCount: 22,
+      version: 2,
+      updatedBy: SEED.users.aroha.id.toString(),
+    });
   });
 
   it('rejects a stale version with the current record, without losing the other change', async () => {
