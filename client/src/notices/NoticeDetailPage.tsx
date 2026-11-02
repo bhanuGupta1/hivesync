@@ -158,3 +158,84 @@ export function NoticeDetailPage() {
       )}
 
       <section className="card stack-sm" aria-labelledby="history-heading">
+        <h2 id="history-heading">History</h2>
+        <ol className="history">
+          {notice.history.map((h, i) => (
+            <li key={i}>
+              <strong>
+                {HISTORY_LABELS[h.type]}
+                {h.revision ? ` (revision ${h.revision})` : ''}
+              </strong>{' '}
+              <span className="meta">
+                · {h.userName} · <time dateTime={h.at}>{formatNzDateTime(h.at)}</time>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+function Acknowledgement({
+  notice,
+  beekeeper,
+  recipient,
+}: {
+  notice: NoticeDto;
+  beekeeper: boolean;
+  recipient: string;
+}) {
+  const { busy, error, run, api } = useNoticeAction();
+  const ack = notice.acknowledgements.find((a) => a.revision === notice.currentRevision);
+
+  if (ack) {
+    return (
+      <p className="alert alert-ok" role="status">
+        <CheckIcon /> Acknowledged by {ack.userName}, {formatNzDateTime(ack.at)}
+      </p>
+    );
+  }
+  if (!beekeeper) {
+    return (
+      <p className="alert alert-warn" role="status">
+        <WarningIcon /> {recipient} hasn't acknowledged revision {notice.currentRevision} yet.
+      </p>
+    );
+  }
+  return (
+    <section className="card stack" aria-labelledby="ack-heading">
+      <h2 id="ack-heading">Acknowledge this spray plan</h2>
+      <p>
+        Read the times and bee precautions, then acknowledge so the orchard knows your business has
+        seen revision {notice.currentRevision}.
+      </p>
+      {error && (
+        <p className="alert alert-danger" role="alert">
+          <WarningIcon /> {error}
+        </p>
+      )}
+      <div className="actions">
+        <button
+          className="btn btn-primary"
+          type="button"
+          disabled={busy}
+          onClick={() => void run(() => api.acknowledge(notice.id, notice.currentRevision!))}
+        >
+          <CheckIcon /> {busy ? 'Acknowledging…' : 'Acknowledge'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ManagerActions({ notice, orchard }: { notice: NoticeDto; orchard?: OrchardDto }) {
+  const { busy, error, run, api } = useNoticeAction();
+  const navigate = useNavigate();
+  const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null);
+  const draft = notice.state === 'draft';
+
+  const cancelSpray = async () => {
+    await run(() => api.cancel(notice.id, notice.version));
+    setConfirm(null);
+  };
