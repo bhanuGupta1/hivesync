@@ -78,3 +78,83 @@ export function NoticeDetailPage() {
     <div className="stack-lg">
       <p>
         <Link className="btn btn-quiet back-link" to="/notices">
+          ← All spray notices
+        </Link>
+      </p>
+      <div className="stack-sm">
+        <div className="page-head">
+          <h1>
+            {place.block} · {place.orchard}
+          </h1>
+          <NoticeBadge notice={notice} beekeeper={beekeeper} />
+        </div>
+        <p className="meta">
+          {notice.currentRevision ? `Revision ${notice.currentRevision}` : 'Not sent yet'}
+          {offline && snapshot && ` · Offline, last checked ${formatMoment(snapshot.fetchedAt)}`}
+        </p>
+      </div>
+
+      {refreshError && (
+        <p className="alert alert-danger" role="alert">
+          <WarningIcon /> {refreshError}
+        </p>
+      )}
+      {notice.state === 'cancelled' && (
+        <p className="alert alert-warn">
+          <WarningIcon /> This spray was cancelled
+          {notice.cancelledAt ? ` on ${formatMoment(notice.cancelledAt)}` : ''}. Nothing needs to be
+          done with the hives for it.
+        </p>
+      )}
+      {previous && changed.length > 0 && notice.state === 'published' && (
+        <section className="card stack-sm" aria-labelledby="changed-heading">
+          <h2 id="changed-heading">Changed since revision {previous.number}</h2>
+          <table className="compare">
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Was</th>
+                <th scope="col">Now</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changed.map(([field, label]) => (
+                <tr key={field}>
+                  <th scope="row">{label}</th>
+                  <td>{show(field, previous)}</td>
+                  <td className="changed">{show(field, notice.current)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <section className="card stack" aria-label="Spray plan">
+        <dl className="detail-grid">
+          <dt>Product</dt>
+          <dd>{notice.current.product}</dd>
+          <dt>Starts</dt>
+          <dd>{formatNzDateTime(notice.current.plannedStart)}</dd>
+          <dt>Finishes</dt>
+          <dd>{formatNzDateTime(notice.current.plannedEnd)}</dd>
+          <dt>Block</dt>
+          <dd>
+            {place.block}
+            {place.blockName && ` · ${place.blockName}`}
+          </dd>
+          <dt>Bee precautions</dt>
+          <dd className="notice-precautions">{notice.current.beePrecautions}</dd>
+          <dt>Sent to</dt>
+          <dd>{recipient}</dd>
+        </dl>
+      </section>
+
+      {notice.state === 'published' && (
+        <Acknowledgement notice={notice} beekeeper={beekeeper} recipient={recipient} />
+      )}
+      {!beekeeper && notice.state !== 'cancelled' && (
+        <ManagerActions notice={notice} orchard={orchard} />
+      )}
+
+      <section className="card stack-sm" aria-labelledby="history-heading">
