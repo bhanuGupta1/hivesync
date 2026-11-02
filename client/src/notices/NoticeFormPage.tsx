@@ -241,3 +241,84 @@ function NoticeForm({ existing, orchards }: { existing?: NoticeDto; orchards: Or
             <option value="">Choose an orchard</option>
             {orchards.map((o) => (
               <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          {error('orchardId')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('blockId')}>Block being sprayed</label>
+          <select
+            id={fieldId('blockId')}
+            value={values.blockId}
+            disabled={!orchard}
+            onChange={(e) => set('blockId')(e.target.value)}
+            aria-invalid={invalid('blockId')}
+            aria-describedby={describedBy('blockId')}
+          >
+            <option value="">{orchard ? 'Choose a block' : 'Choose the orchard first'}</option>
+            {orchard?.blocks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code} · {b.name} ({b.variety})
+              </option>
+            ))}
+          </select>
+          {error('blockId')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('recipientBusinessId')}>Pollination business to tell</label>
+          <p className="hint" id={`${fieldId('recipientBusinessId')}-hint`}>
+            Their beekeepers see the notice when you send it.
+          </p>
+          <select
+            id={fieldId('recipientBusinessId')}
+            value={values.recipientBusinessId}
+            disabled={!!existing || !orchard}
+            onChange={(e) => set('recipientBusinessId')(e.target.value)}
+            aria-invalid={invalid('recipientBusinessId')}
+            aria-describedby={describedBy('recipientBusinessId', true)}
+          >
+            <option value="">{orchard ? 'Choose a business' : 'Choose the orchard first'}</option>
+            {orchard?.pollinators.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {error('recipientBusinessId')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('product')}>Product</label>
+          <input
+            id={fieldId('product')}
+            value={values.product}
+            maxLength={120}
+            autoComplete="off"
+            onChange={(e) => set('product')(e.target.value)}
+            aria-invalid={invalid('product')}
+            aria-describedby={describedBy('product')}
+          />
+          {error('product')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('plannedStart')}>Spraying starts</label>
+          <p className="hint" id={`${fieldId('plannedStart')}-hint`}>
+            New Zealand time. Beekeepers must be told at least 24 hours before spraying starts.
+          </p>
+          <input
+            id={fieldId('plannedStart')}
+            type="datetime-local"
+            value={values.plannedStart}
+            onChange={(e) => set('plannedStart')(e.target.value)}
+            aria-invalid={invalid('plannedStart')}
+            aria-describedby={describedBy('plannedStart', true)}
+          />
+          {error('plannedStart')}
+        </div>
+
+        <div className="field">
