@@ -160,3 +160,84 @@ function NoticeForm({ existing, orchards }: { existing?: NoticeDto; orchards: Or
     if (!parsed.success || Object.keys(problems).length > 0) {
       setErrors(problems);
       return;
+    }
+    if (existing && Object.keys(parsed.data).length === 1) {
+      navigate(`/notices/${existing.id}`, { replace: true });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await ensureConfirmed();
+      const saved = (await notices.apply(() =>
+        existing
+          ? notices.api.update(existing.id, parsed.data as Parameters<typeof notices.api.update>[1])
+          : notices.api.create(parsed.data as Parameters<typeof notices.api.create>[0]),
+      )) as NoticeDto;
+      navigate(`/notices/${saved.id}`, { replace: true });
+    } catch (err) {
+      if (
+        err instanceof ApiRequestError &&
+        err.code === 'validation_failed' &&
+        Array.isArray(err.details)
+      ) {
+        setErrors(
+          Object.fromEntries(
+            (err.details as { path: string; message: string }[]).map((p) => [
+              p.path.split('.')[0],
+              p.message,
+            ]),
+          ),
+        );
+      } else if (err instanceof ApiRequestError && err.code === 'notice_too_late') {
+        setErrors({ plannedStart: err.message });
+      } else if (err instanceof ApiRequestError && err.code === 'version_conflict') {
+        void notices.refresh().catch(() => {});
+        setSaveError(
+          'Someone else changed this notice while you were editing, so your changes were not saved. Open it again to see the latest version.',
+        );
+      } else {
+        setSaveError(
+          err instanceof NetworkError
+            ? 'No signal. Spray notices are saved on HiveSync, so you need a connection. Your changes are still here.'
+            : noticeErrorMessage(err),
+        );
+      }
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="stack-lg">
+      <div className="stack-sm">
+        <h1>
+          {revising ? 'Revise spray plan' : existing ? 'Edit draft notice' : 'New spray notice'}
+        </h1>
+        <p className="meta">
+          {revising
+            ? `Saving sends revision ${(existing.currentRevision ?? 0) + 1} to the beekeepers, who must acknowledge it again.`
+            : 'Saved as a draft. Nothing is sent to beekeepers until you choose Send.'}
+        </p>
+      </div>
+      <form className="form stack" onSubmit={(e) => void onSubmit(e)} noValidate>
+        {saveError && (
+          <p className="alert alert-danger" role="alert">
+            <WarningIcon /> {saveError}
+          </p>
+        )}
+        <div className="field">
+          <label htmlFor={fieldId('orchardId')}>Orchard</label>
+          <select
+            id={fieldId('orchardId')}
+            value={values.orchardId}
+            disabled={!!existing}
+            onChange={(e) => {
+              const next = orchards.find((o) => o.id === e.target.value);
+              setValues((v) => ({ ...v, ...(next ? forOrchard(next) : forNoOrchard) }));
+            }}
+            aria-invalid={invalid('orchardId')}
+            aria-describedby={describedBy('orchardId')}
+          >
+            <option value="">Choose an orchard</option>
+            {orchards.map((o) => (
+              <option key={o.id} value={o.id}>
