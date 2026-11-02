@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth, useUser } from '../auth/AuthContext';
+import { NoticesApi } from '../notices/noticesApi';
+import { NoticeStore } from '../notices/NoticeStore';
 import { deleteLocalDb, openLocalDb, type LocalDb, type OrchardSnapshot } from './localDb';
 import type { LocalPlacement } from './placementCommands';
 import { PlacementsApi } from './placementsApi';
@@ -18,6 +20,8 @@ import { SyncEngine, type SyncStatus } from './SyncEngine';
 interface DataValue {
   store: PlacementStore;
   engine: SyncEngine;
+  /** Spray notices: changed online only, with the last list kept for reading offline. */
+  notices: NoticeStore;
   /** Sends waiting changes and refreshes, once the session is confirmed. */
   syncNow(): Promise<void>;
   /** Closes and deletes this user's data on the device (after a confirmed sign-out). */
@@ -57,7 +61,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!db) return null;
     const store = new PlacementStore(db);
     const engine = new SyncEngine(store, new PlacementsApi(client), `hivesync-sync-${user.id}`);
-    return { store, engine };
+    const notices = new NoticeStore(db, new NoticesApi(client));
+    return { store, engine, notices };
   }, [db, client, user.id]);
 
   // An engine stops before its database closes (unmount, user switch), so it never runs on a
