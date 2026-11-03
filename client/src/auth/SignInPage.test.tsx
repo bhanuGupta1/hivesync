@@ -65,3 +65,70 @@ describe('SignInPage', () => {
     let nonceCalls = 0;
     setup({
       'GET /auth/me': () =>
+        json(401, { error: { code: 'unauthenticated', message: 'Please sign in' } }),
+      'GET /auth/nonce': () => {
+        nonceCalls += 1;
+        return nonceCalls === 1
+          ? json(500, { error: { code: 'internal', message: 'Sign-in is unavailable' } })
+          : json(200, { nonce: 'n2', googleClientId: null, devLogin: true });
+      },
+    });
+    expect(await screen.findByText('Sign-in is unavailable')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Demo accounts' })).toBeInTheDocument();
+  });
+
+  it('ignores a Google callback from a button rendered for an older nonce', async () => {
+    const google = fakeGoogle();
+    let nonce = 0;
+    const calls = setup(
+      {
+        'GET /auth/me': () =>
+          json(401, { error: { code: 'unauthenticated', message: 'Please sign in' } }),
+        'GET /auth/nonce': () =>
+          json(200, { nonce: `n${++nonce}`, googleClientId: 'client-id', devLogin: true }),
+        'POST /auth/dev-login': () =>
+          json(403, { error: { code: 'forbidden', message: 'No active account with that email' } }),
+        'POST /auth/google': () => json(200, { user, csrfToken: 'c' } satisfies SessionDto),
+      },
+      google.load,
+    );
+    await screen.findByText('Sign in with Google');
+    // A failed attempt fetches a new nonce and re-initialises Google with it.
+    await userEvent.setup().click(screen.getByRole('button', { name: /Aroha Ngata/ }));
+    await screen.findByText('No active account with that email');
+    await vi.waitFor(() => expect(google.callbacks.at(-1)?.nonce).toBe('n2'));
+
+    act(() => google.callbacks[0]!.callback({ credential: 'stale-credential-for-n1' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).not.toContain('POST /auth/google');
+  });
+
+  it('runs only one sign-in attempt at a time', async () => {
+    let answer: (r: Response) => void = () => {};
+    const calls = setup({
+      'GET /auth/me': () =>
+        json(401, { error: { code: 'unauthenticated', message: 'Please sign in' } }),
+      'GET /auth/nonce': () => json(200, { nonce: 'n1', googleClientId: null, devLogin: true }),
+      'POST /auth/dev-login': () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: /Aroha Ngata/ }));
+    // The buttons are disabled while it runs, and the guard holds even if a click gets through.
+    for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
+    answer(json(200, { user, csrfToken: 'c' } satisfies SessionDto));
+    await vi.waitFor(() =>
+      expect(calls.filter((c) => c === 'POST /auth/dev-login')).toHaveLength(1),
+    );
+  });
+
+  it('asks for one nonce even though StrictMode mounts twice', async () => {
+    const calls = setup({
+      'GET /auth/me': () =>
+        json(401, { error: { code: 'unauthenticated', message: 'Please sign in' } }),
+      'GET /auth/nonce': () => json(200, { nonce: 'n1', googleClientId: null, devLogin: true }),
+    });
+    await screen.findByRole('heading', { name: 'Demo accounts' });
+    expect(calls.filter((c) => c === 'GET /auth/nonce')).toHaveLength(1);
+  });
+});
