@@ -66,3 +66,71 @@ export function SignInPage({
       if (request !== optionsRequest.current) return;
       setLoad(
         err instanceof NetworkError
+          ? { kind: 'offline' }
+          : { kind: 'failed', message: messageFor(err) },
+      );
+    }
+  }, [api]);
+
+  useEffect(() => {
+    // The state updates happen after the request resolves, not synchronously in the effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadOptions();
+    return () => {
+      optionsRequest.current += 1;
+    };
+  }, [loadOptions]);
+
+  const attempt = useCallback(
+    async (signIn: () => Promise<SessionDto>) => {
+      if (attempting.current) return;
+      attempting.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        acceptSession(await signIn());
+      } catch (err) {
+        setError(messageFor(err));
+        await loadOptions();
+      } finally {
+        attempting.current = false;
+        setBusy(false);
+      }
+    },
+    [acceptSession, loadOptions],
+  );
+
+  const options = load.kind === 'ready' ? load.options : null;
+  useEffect(() => {
+    const target = googleButton.current;
+    if (!options?.googleClientId || !target) return;
+    let current = true;
+    let resize: ResizeObserver | undefined;
+    loadGoogle()
+      .then((google) => {
+        if (!current) return;
+        google.initialize({
+          client_id: options.googleClientId!,
+          nonce: options.nonce,
+          // A button rendered for an older nonce must never complete a sign-in.
+          callback: ({ credential }) => {
+            if (current) void attempt(() => api.signInWithGoogle(credential));
+          },
+        });
+        let renderedWidth = 0;
+        const render = () => {
+          const available = Math.round(target.getBoundingClientRect().width) || GOOGLE_MAX_WIDTH;
+          const width = Math.max(GOOGLE_MIN_WIDTH, Math.min(GOOGLE_MAX_WIDTH, available));
+          if (!current || width === renderedWidth) return;
+          renderedWidth = width;
+          target.replaceChildren();
+          google.renderButton(target, {
+            type: 'standard',
+            theme: 'outline',
+            size: 'large',
+            text: 'signin_with',
+            shape: 'rectangular',
+            width,
+          });
+        };
+        render();
