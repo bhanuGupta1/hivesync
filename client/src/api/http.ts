@@ -56,3 +56,61 @@ export class HttpClient {
     return this.request<T>('POST', path, options);
   }
   /** PUT with an optional JSON body. */
+  put<T>(path: string, options?: RequestOptions) {
+    return this.request<T>('PUT', path, options);
+  }
+  /** PATCH with an optional JSON body. */
+  patch<T>(path: string, options?: RequestOptions) {
+    return this.request<T>('PATCH', path, options);
+  }
+  /** DELETE; parameters go in the path. */
+  delete<T>(path: string, options?: RequestOptions) {
+    return this.request<T>('DELETE', path, options);
+  }
+
+  /** Sends one request and returns the parsed JSON body, or throws ApiRequestError / NetworkError. */
+  async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET' && this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken;
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: options.signal,
+      });
+    } catch (err) {
+      throw new NetworkError(err);
+    }
+
+    if (response.status === 204) return undefined as T;
+    const text = await response.text();
+    const data: unknown = text ? safeJson(text) : undefined;
+
+    if (!response.ok) {
+      const error = (data as ApiError | undefined)?.error;
+      throw new ApiRequestError(
+        response.status,
+        error?.code ?? (response.status >= 500 ? 'internal' : 'bad_request'),
+        error?.message ?? `Request failed (${response.status})`,
+        error?.details,
+      );
+    }
+    return data as T;
+  }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export const http = new HttpClient();
