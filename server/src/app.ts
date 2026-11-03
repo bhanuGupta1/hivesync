@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { createServices } from './container.js';
@@ -79,7 +79,8 @@ export function createApp(ctx: AppContext) {
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skip: (req) => ctx.config.NODE_ENV === 'test' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
-    keyGenerator: (req) => req.auth?.user.id ?? req.ip ?? 'unknown',
+    // Signed-in writes are limited per user; ipKeyGenerator groups IPv6 by subnet so rotating addresses can't dodge it.
+    keyGenerator: (req) => req.auth?.user.id ?? ipKeyGenerator(req.ip ?? ''),
     handler: (_req, _res, next) => next(new HttpError(429, 'rate_limited', 'Too many changes in a short time. Please wait a moment.')),
   });
 
