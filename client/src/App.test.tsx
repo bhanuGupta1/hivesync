@@ -75,3 +75,80 @@ describe('App', () => {
     });
     renderApp(client);
 
+    await user.click(await screen.findByRole('button', { name: /Aroha Ngata/ }));
+    expect(await screen.findByRole('heading', { name: 'Kia ora, Aroha' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Get started' }));
+
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Home', 'Hives', 'Notices', 'Settings']);
+    // The onboarding write carried the CSRF token from the new session.
+    const patch = calls.find((c) => c.key === 'PATCH /me')!;
+    expect((patch.init.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-token');
+    expect(screen.getByRole('status')).toHaveTextContent('Everything synced');
+  });
+
+  it('gives orchard managers Orchards instead of Hives', async () => {
+    const { client } = fakeApi({ 'GET /auth/me': () => json(200, session(grant)) });
+    renderApp(client);
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Orchards' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Hives' })).not.toBeInTheDocument();
+  });
+
+  it('opens offline from the last signed-in user and says so calmly', async () => {
+    localStorage.setItem('hivesync.lastUser', JSON.stringify({ v: 1, user: grant }));
+    const { client } = fakeApi({
+      'GET /auth/me': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    renderApp(client);
+    expect(await screen.findByRole('heading', { name: 'Kia ora, Grant' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Offline · showing what was saved on this phone',
+    );
+  });
+
+  it('asks for a connection when there is no signal and nobody has signed in on this phone', async () => {
+    const offline = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const { client } = fakeApi({ 'GET /auth/me': offline, 'GET /auth/nonce': offline });
+    renderApp(client);
+    expect(
+      await screen.findByText('You need a connection to sign in the first time on this phone.'),
+    ).toBeInTheDocument();
+  });
+
+  it('drops the cached user when the server says the session has ended', async () => {
+    localStorage.setItem('hivesync.lastUser', JSON.stringify({ v: 1, user: grant }));
+    const { client } = fakeApi({
+      'GET /auth/me': unauthenticated,
+      'GET /auth/nonce': () => json(200, { nonce: 'n1', googleClientId: null, devLogin: false }),
+    });
+    renderApp(client);
+    expect(await screen.findByRole('heading', { name: 'HiveSync' })).toBeInTheDocument();
+    expect(localStorage.getItem('hivesync.lastUser')).toBeNull();
+  });
+
+  it('does not hang on a server error while checking the session', async () => {
+    const { client } = fakeApi({
+      'GET /auth/me': () => json(503, { error: { code: 'internal', message: 'Database down' } }),
+      'GET /auth/nonce': () => json(200, { nonce: 'n1', googleClientId: null, devLogin: true }),
+    });
+    renderApp(client);
+    expect(await screen.findByRole('heading', { name: 'Demo accounts' })).toBeInTheDocument();
+  });
+
+  it('signs out from Settings', async () => {
+    const user = userEvent.setup();
+    const { client, calls } = fakeApi({
+      'GET /auth/me': () => json(200, session(grant)),
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+      'GET /auth/nonce': () => json(200, { nonce: 'n2', googleClientId: null, devLogin: false }),
+    });
+    renderApp(client, '/settings');
