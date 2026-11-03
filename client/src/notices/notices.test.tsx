@@ -172,3 +172,90 @@ describe('Spray notices', () => {
     expect(screen.getByLabelText('Pollination business to tell')).toHaveValue('64a0000000000000000000b1');
     await user.type(screen.getByLabelText('Product'), 'Movento');
     fireEvent.change(screen.getByLabelText('Spraying starts'), {
+      target: { value: '2026-12-01T06:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Spraying finishes'), {
+      target: { value: '2026-12-01T09:00' },
+    });
+    await user.type(screen.getByLabelText('Bee precautions'), 'Do not apply while bees forage');
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }));
+
+    expect(await screen.findByText('Draft, not sent')).toBeInTheDocument();
+    // Spray times are New Zealand times, whatever zone the device is in.
+    expect(state.notices[0]!.current.plannedStart).toBe('2026-12-01T06:00:00+13:00');
+
+    await user.click(screen.getByRole('button', { name: 'Send to beekeepers' }));
+    expect(await screen.findByText('Not acknowledged yet')).toBeInTheDocument();
+    expect(screen.getByText(/hasn't acknowledged revision 1 yet/)).toBeInTheDocument();
+  });
+
+  it('points at the start time when a notice fails the validation it can check itself', async () => {
+    const user = userEvent.setup();
+    const { client } = fakeApi(grant);
+    renderAt(client, '/notices/new');
+    await user.selectOptions(await screen.findByLabelText('Block being sprayed'), BLOCK);
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }));
+    expect(screen.getByLabelText('Product')).toHaveFocus();
+    expect(screen.getByText('Enter when spraying starts')).toBeInTheDocument();
+  });
+
+  it("shows the server's 24-hour rule when sending is too late", async () => {
+    const user = userEvent.setup();
+    const draft = sentNotice({ state: 'draft', currentRevision: null, revisions: [], version: 1 });
+    const { client, state } = fakeApi(grant, [draft]);
+    state.tooLate = true;
+    renderAt(client, `/notices/${draft.id}`);
+    await user.click(await screen.findByRole('button', { name: 'Send to beekeepers' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('at least 24 hours before');
+    expect(screen.getByText('Draft, not sent')).toBeInTheDocument();
+  });
+
+  it('lets a beekeeper acknowledge a notice that needs it', async () => {
+    const user = userEvent.setup();
+    const { client } = fakeApi(aroha, [sentNotice()]);
+    renderAt(client, '/notices');
+
+    const group = await screen.findByRole('region', { name: /Needs your acknowledgement/ });
+    await user.click(within(group).getByRole('link', { name: /K1 · Number 3 Road/ }));
+    await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
+    expect(await screen.findByText(/Acknowledged by Aroha Ngata/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+  });
+
+  it('shows a beekeeper what changed in a revised plan', async () => {
+    const revised = sentNotice({
+      current: { ...plan, product: 'Sivanto Prime' },
+      currentRevision: 2,
+      revisions: [
+        { ...plan, number: 1, publishedAt: '2026-11-20T00:00:00Z', publishedBy: 'u-grant' },
+        {
+          ...plan,
+          product: 'Sivanto Prime',
+          number: 2,
+          publishedAt: '2026-11-21T00:00:00Z',
+          publishedBy: 'u-grant',
+        },
+      ],
+    });
+    const { client } = fakeApi(aroha, [revised]);
+    renderAt(client, `/notices/${revised.id}`);
+
+    const changes = await screen.findByRole('region', { name: 'Changed since revision 1' });
+    const row = within(changes).getByRole('row', { name: /Product/ });
+    expect(row).toHaveTextContent('Movento');
+    expect(row).toHaveTextContent('Sivanto Prime');
+    expect(within(changes).queryByRole('row', { name: /Starts/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the last downloaded notices readable offline, saying when they were checked', async () => {
+    const { client, state } = fakeApi(aroha, [sentNotice()]);
+    const first = renderAt(client, '/notices');
+    await screen.findByRole('link', { name: /K1 · Number 3 Road/ });
+    first.unmount();
+
+    state.online = false;
+    renderAt(client, '/notices');
+    expect(await screen.findByText(/Offline · last checked/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /K1 · Number 3 Road/ })).toBeInTheDocument();
+  });
+});
