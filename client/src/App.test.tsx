@@ -152,3 +152,79 @@ describe('App', () => {
       'GET /auth/nonce': () => json(200, { nonce: 'n2', googleClientId: null, devLogin: false }),
     });
     renderApp(client, '/settings');
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'HiveSync' })).toBeInTheDocument();
+    expect(calls.some((c) => c.key === 'POST /auth/logout')).toBe(true);
+  });
+
+  it('checks the session once even though StrictMode mounts twice', async () => {
+    const { client, calls } = fakeApi({ 'GET /auth/me': () => json(200, session(grant)) });
+    renderApp(client);
+    await screen.findByRole('navigation', { name: 'Main' });
+    expect(calls.filter((c) => c.key === 'GET /auth/me')).toHaveLength(1);
+  });
+
+  it('ignores a session check that finishes after sign-out', async () => {
+    const user = userEvent.setup();
+    let answerLateCheck: (r: Response) => void = () => {};
+    let meCalls = 0;
+    const { client } = fakeApi({
+      'GET /auth/me': () => {
+        meCalls += 1;
+        // The first check signs in; the second (from reconnecting) is still pending at sign-out.
+        return meCalls === 1
+          ? json(200, session(grant))
+          : new Promise<Response>((resolve) => (answerLateCheck = resolve));
+      },
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+      'GET /auth/nonce': () => json(200, { nonce: 'n2', googleClientId: null, devLogin: false }),
+    });
+    renderApp(client, '/settings');
+    const signOutButton = await screen.findByRole('button', { name: 'Sign out' });
+    // The connection comes back while signed in; that check is still running when the user signs out.
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(meCalls).toBe(2));
+    await user.click(signOutButton);
+    expect(await screen.findByRole('heading', { name: 'HiveSync' })).toBeInTheDocument();
+
+    answerLateCheck(json(200, session(grant)));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(localStorage.getItem('hivesync.lastUser')).toBeNull();
+  });
+
+  it('discards a cached profile that is not valid and asks to sign in', async () => {
+    localStorage.setItem('hivesync.lastUser', JSON.stringify({ v: 1, user: {} }));
+    const offline = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const { client } = fakeApi({ 'GET /auth/me': offline, 'GET /auth/nonce': offline });
+    renderApp(client);
+    expect(
+      await screen.findByText('You need a connection to sign in the first time on this phone.'),
+    ).toBeInTheDocument();
+    expect(localStorage.getItem('hivesync.lastUser')).toBeNull();
+  });
+
+  it('keeps onboarding done even if an older session check answers afterwards', async () => {
+    const user = userEvent.setup();
+    let answerLateCheck: (r: Response) => void = () => {};
+    let meCalls = 0;
+    const { client } = fakeApi({
+      'GET /auth/me': () => {
+        meCalls += 1;
+        return meCalls === 1
+          ? json(200, session(aroha))
+          : new Promise<Response>((resolve) => (answerLateCheck = resolve));
+      },
+      'PATCH /me': () => json(200, { ...aroha, onboardedAt: '2026-11-04T00:00:00.000Z' }),
+    });
+    renderApp(client);
+    const start = await screen.findByRole('button', { name: 'Get started' });
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(meCalls).toBe(2));
+    await user.click(start);
+    await screen.findByRole('navigation', { name: 'Main' });
+
+    // The check started before onboarding finished still carries onboardedAt: null.
+    answerLateCheck(json(200, session(aroha)));
