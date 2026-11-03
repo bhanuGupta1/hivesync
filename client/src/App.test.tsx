@@ -228,3 +228,80 @@ describe('App', () => {
 
     // The check started before onboarding finished still carries onboardedAt: null.
     answerLateCheck(json(200, session(aroha)));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Get started' })).not.toBeInTheDocument();
+  });
+
+  it('does not check the session while signing out', async () => {
+    const user = userEvent.setup();
+    let finishLogout: (r: Response) => void = () => {};
+    let meCalls = 0;
+    const { client } = fakeApi({
+      'GET /auth/me': () => {
+        meCalls += 1;
+        return json(200, session(grant));
+      },
+      'POST /auth/logout': () => new Promise<Response>((resolve) => (finishLogout = resolve)),
+      'GET /auth/nonce': () => json(200, { nonce: 'n2', googleClientId: null, devLogin: false }),
+    });
+    renderApp(client, '/settings');
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(meCalls).toBe(1);
+    expect(screen.queryByRole('heading', { name: 'HiveSync', level: 1 })).not.toBeInTheDocument();
+
+    finishLogout(new Response(null, { status: 204 }));
+    expect(await screen.findByRole('heading', { name: 'HiveSync', level: 1 })).toBeInTheDocument();
+  });
+
+  it('keeps onboarding done when a session check starts during the onboarding save', async () => {
+    const user = userEvent.setup();
+    let finishSave: (r: Response) => void = () => {};
+    let answerCheck: (r: Response) => void = () => {};
+    let meCalls = 0;
+    const { client } = fakeApi({
+      'GET /auth/me': () => {
+        meCalls += 1;
+        return meCalls === 1
+          ? json(200, session(aroha))
+          : new Promise<Response>((resolve) => (answerCheck = resolve));
+      },
+      'PATCH /me': () => new Promise<Response>((resolve) => (finishSave = resolve)),
+    });
+    renderApp(client);
+    await user.click(await screen.findByRole('button', { name: 'Get started' }));
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(meCalls).toBe(2));
+
+    finishSave(json(200, { ...aroha, onboardedAt: '2026-11-04T00:00:00.000Z' }));
+    await screen.findByRole('navigation', { name: 'Main' });
+    answerCheck(json(200, session(aroha)));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('button', { name: 'Get started' })).not.toBeInTheDocument();
+  });
+
+  it('recovers the CSRF token before signing out when the app opened from the cache', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('hivesync.lastUser', JSON.stringify({ v: 1, user: grant }));
+    let meCalls = 0;
+    const { client, calls } = fakeApi({
+      'GET /auth/me': () => {
+        meCalls += 1;
+        if (meCalls === 1) throw new TypeError('Failed to fetch');
+        return json(200, { user: grant, csrfToken: 'csrf-recovered' });
+      },
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+      'GET /auth/nonce': () => json(200, { nonce: 'n2', googleClientId: null, devLogin: false }),
+    });
+    renderApp(client, '/settings');
+    // The server came back but the browser never fired 'online': the bar offers a manual check.
+    expect(await screen.findByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'HiveSync', level: 1 })).toBeInTheDocument();
+    const logout = calls.find((c) => c.key === 'POST /auth/logout')!;
+    expect((logout.init.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-recovered');
+  });
+});
