@@ -1,0 +1,51 @@
+.onboarding {
+  min-height: 100dvh;
+  display: grid;
+  place-items: start center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.onboarding-panel {
+  width: 100%;
+  max-width: var(--width-read);
+}
+
+.onboarding-mark {
+  color: var(--accent-600);
+  fill: var(--accent-50);
+}
+
+.onboarding-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-step {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+}
+
+.onboarding-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius);
+  background: var(--accent-50);
+  color: var(--accent-700);
+}
+
+@media (min-width: 600px) {
+  .onboarding {
+    place-items: center;
+  }
+}
