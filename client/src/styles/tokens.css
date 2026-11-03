@@ -1,0 +1,48 @@
+/* Design tokens from DESIGN.md. Change values here, never inline in components. */
+:root {
+  --accent-600: #b45309;
+  --accent-700: #92400e;
+  --accent-50: #fff7ed;
+
+  --ink-900: #1c1917;
+  --ink-700: #44403c;
+  --ink-500: #78716c;
+  --line: #d6d3d1;
+  --field-border: #78716c;
+  --surface: #ffffff;
+  --canvas: #fafaf9;
+
+  --ok-700: #15803d;
+  --ok-50: #f0fdf4;
+  --warn-800: #854d0e;
+  --warn-100: #fef9c3;
+  --danger-700: #b91c1c;
+  --danger-50: #fef2f2;
+
+  --font: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --text-sm: 0.875rem; /* 14px at a 16px root; body is set to 17px below */
+  --text-md: 1.0625rem; /* 17px */
+  --text-lg: 1.3125rem; /* 21px */
+  --text-xl: 1.625rem; /* 26px */
+  --text-2xl: 2.0625rem; /* 33px */
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius: 10px;
+  --tap: 48px;
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.06), 0 2px 8px rgb(28 25 23 / 0.06);
+  --shadow-sheet:
+    0 1px 2px rgb(28 25 23 / 0.06), 0 2px 8px rgb(28 25 23 / 0.06), 0 12px 32px rgb(28 25 23 / 0.12);
+
+  --width-form: 36rem;
+  --width-read: 40rem;
+  --width-frame: 72rem;
+  --nav-height: 72px;
+  --rail-width: 15rem;
+}
