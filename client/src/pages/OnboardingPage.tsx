@@ -75,3 +75,80 @@ export function OnboardingPage() {
           ? 'You need a connection to finish setting up. Try again when you have signal.'
           : err instanceof ApiRequestError
             ? err.message
+            : 'Something went wrong. Please try again.',
+      );
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="onboarding" id="main">
+      <div className="onboarding-panel stack-lg">
+        <HexagonIcon size={48} className="onboarding-mark" />
+        <div className="stack-sm">
+          <h1>Kia ora, {firstName}</h1>
+          <p className="meta">
+            Welcome to HiveSync for {user.businessName}. A few things to know before you start:
+          </p>
+        </div>
+        <ol className="onboarding-steps" role="list">
+          {STEPS[user.role].map(({ icon: Icon, title, text }, i) => (
+            <li key={title} className="onboarding-step">
+              <span className="onboarding-icon">
+                <Icon size={28} />
+              </span>
+              <div className="stack-sm">
+                <h2>
+                  <span className="visually-hidden">Step {i + 1}: </span>
+                  {title}
+                </h2>
+                <p>{text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {install.kind !== 'installed' && (
+          <section className="onboarding-step" aria-labelledby="install-heading">
+            <span className="onboarding-icon">
+              <HomeIcon size={28} />
+            </span>
+            <div className="stack-sm">
+              <h2 id="install-heading">Optional: add HiveSync to your home screen</h2>
+              {install.kind === 'prompt' && (
+                <>
+                  <p>It then opens like an app and works without signal.</p>
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    onClick={() => void install.install()}
+                  >
+                    Install HiveSync
+                  </button>
+                </>
+              )}
+              {install.kind === 'ios' && (
+                <p>In Safari, tap the Share button, then Add to Home Screen.</p>
+              )}
+              {install.kind === 'manual' && (
+                <p>Open your browser menu and choose Install app or Add to Home screen.</p>
+              )}
+            </div>
+          </section>
+        )}
+        {error && (
+          <p className="alert alert-danger" role="alert">
+            <WarningIcon /> {error}
+          </p>
+        )}
+        <button
+          className="btn btn-primary btn-block"
+          type="button"
+          disabled={busy}
+          onClick={() => void start()}
+        >
+          {busy ? 'Setting up…' : 'Get started'}
+        </button>
+      </div>
+    </main>
+  );
+}
