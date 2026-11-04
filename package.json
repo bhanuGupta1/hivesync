@@ -21,7 +21,7 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:e2e": "npm run test --workspace e2e",
+    "test:e2e": "npm run e2e --workspace e2e",
     "db:up": "docker compose up -d mongo",
     "db:down": "docker compose down",
     "seed": "npm run seed --workspace server"
