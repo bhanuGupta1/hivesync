@@ -23,4 +23,17 @@ npm run dev
 
 ```
 npm test                              # unit and API tests (in-memory MongoDB replica set)
+npm run test:e2e                      # browser tests on the production build (installed Chrome)
 ```
+
+`npm run test:e2e` starts its own API on an in-memory replica set with fresh seed data, builds the client and serves it with its service worker, so the offline tests reload the app with the network switched off.
+
+### Postman
+
+`postman/HiveSync.postman_collection.json` with the `HiveSync-local` environment runs top to bottom against a seeded API with `ENABLE_DEV_LOGIN=true` (the Runner, or `npx newman run postman/HiveSync.postman_collection.json -e postman/HiveSync-local.postman_environment.json`). A throwaway API for it, with no Docker or `.env` needed:
+
+```
+NODE_ENV=development PORT=4000 CLIENT_ORIGINS=http://localhost:5173 npm run e2e-server --workspace server
+```
+
+Folders 0-3 walk the beekeeper and orchard manager flows: idempotent retries, version conflicts, the 24-hour rule and acknowledgements. Folder 4 plays an attacker from outside the app, and every request must be refused: forged JWTs (`alg: none`, a guessed secret, a tampered signature), a stolen token replayed after sign-out, missing and wrong CSRF tokens, a foreign Origin, NoSQL operators in the body and query, mass assignment of role and owner fields, a missing Idempotency-Key, oversized and malformed bodies, another business reading or changing a record, and a manager writing placements. It also checks the security headers, cookie flags and rate-limit policy.
