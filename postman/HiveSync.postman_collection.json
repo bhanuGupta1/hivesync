@@ -1146,3 +1146,91 @@
             "header": [
               {
                 "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const mine = pm.response.json().find((n) => n.id === pm.collectionVariables.get('noticeId'));",
+                  "pm.test('The published notice is here', () => pm.expect(mine).to.not.be.undefined);",
+                  "pm.test('No drafts are visible to beekeepers', () => pm.expect(pm.response.json().every((n) => n.state !== 'draft')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acknowledge revision 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}/acknowledge",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}", "acknowledge"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Acknowledged', () => pm.expect(pm.response.json().acknowledged).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acknowledging an old revision is refused (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
