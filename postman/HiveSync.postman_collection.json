@@ -86,3 +86,92 @@
                   "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
                   "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
                   "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Who am I",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns the user and a CSRF token', () => { const s = pm.response.json(); pm.expect(s.user.email).to.eql('aroha@kauri.test'); pm.expect(s.csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my orchards and blocks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orchards",
+              "host": ["{{baseUrl}}"],
+              "path": ["orchards"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const orchards = pm.response.json();",
+                  "pm.test('Only orchards my business is assigned to', () => pm.expect(orchards.length).to.be.above(0));",
+                  "pm.collectionVariables.set('orchardId', orchards[0].id);",
+                  "pm.collectionVariables.set('blockId', orchards[0].blocks[0].id);",
+                  "console.log('Using', orchards[0].name, orchards[0].blocks[0].code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my placements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements?status=all",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "all"
+                }
+              ]
