@@ -2206,3 +2206,91 @@
           "event": [
             {
               "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is bad_request', () => pm.expect(pm.response.json().error.code).to.eql('bad_request'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.request.body.raw = '{\"product\": ';"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Security headers are set",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const h = (k) => pm.response.headers.get(k) || '';",
+                  "pm.test('Content-Security-Policy: default-src self', () => pm.expect(h('Content-Security-Policy')).to.include(\"default-src 'self'\"));",
+                  "pm.test('Clickjacking blocked (frame-ancestors none)', () => pm.expect(h('Content-Security-Policy')).to.include(\"frame-ancestors 'none'\"));",
+                  "pm.test('No MIME sniffing', () => pm.expect(h('X-Content-Type-Options')).to.eql('nosniff'));",
+                  "pm.test('HSTS set', () => pm.expect(h('Strict-Transport-Security')).to.include('max-age='));",
+                  "pm.test('Server technology not advertised', () => pm.expect(pm.response.headers.has('X-Powered-By')).to.be.false);",
+                  "pm.test('API responses are never cached', () => pm.expect(h('Cache-Control')).to.eql('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Writes are rate limited",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "600 writes per 15 minutes per user (headers are only sent outside NODE_ENV=test).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboarded\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
