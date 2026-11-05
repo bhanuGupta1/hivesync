@@ -175,3 +175,91 @@
                   "value": "all"
                 }
               ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A list of placements', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a placement (client-made id)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "The phone makes the id (UUID) so it can save offline first. Idempotency-Key makes a retried request safe.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orchardId\": \"{{orchardId}}\",\n  \"blockId\": \"{{blockId}}\",\n  \"hiveCount\": 8,\n  \"placedOn\": \"{{today}}\",\n  \"removeBy\": \"{{removeBy}}\",\n  \"notes\": \"Placed from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json();",
+                  "pm.test('Server set the owner business and version 1', () => { pm.expect(p.pollinatorBusinessId).to.be.a('string'); pm.expect(p.version).to.eql(1); });",
+                  "pm.test('First time, not a replay', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.eql('false'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('placementId', pm.variables.replaceIn('{{$guid}}'));",
+                  "// Calendar dates in New Zealand daylight time (UTC+13).",
+                  "const nz = (ms) => new Date(ms + 13 * 3600000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('today', nz(Date.now()));",
+                  "pm.collectionVariables.set('removeBy', nz(Date.now() + 14 * 86400000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send the same create again (offline retry)",
+          "request": {
+            "method": "PUT",
+            "header": [
