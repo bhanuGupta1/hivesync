@@ -881,3 +881,91 @@
               {
                 "key": "X-CSRF-Token",
                 "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orchardId\": \"{{mOrchardId}}\",\n  \"recipientBusinessId\": \"{{recipientId}}\",\n  \"blockId\": \"{{mBlockId}}\",\n  \"product\": \"Movento 150 OD\",\n  \"plannedStart\": \"{{plannedStart}}\",\n  \"plannedEnd\": \"{{plannedEnd}}\",\n  \"beePrecautions\": \"Do not apply while bees are foraging. Remove or close hives before spraying.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const n = pm.response.json();",
+                  "pm.collectionVariables.set('noticeId', n.id);",
+                  "pm.collectionVariables.set('noticeVersion', n.version);",
+                  "pm.test('It is a draft', () => pm.expect(n.state).to.eql('draft'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Three days ahead in UTC: comfortably past the 24-hour publishing rule.",
+                  "const start = new Date(Date.now() + 3 * 86400000); start.setUTCMinutes(0, 0, 0);",
+                  "pm.collectionVariables.set('plannedStart', start.toISOString());",
+                  "pm.collectionVariables.set('plannedEnd', new Date(start.getTime() + 3 * 3600000).toISOString());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish the notice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}", "publish"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{noticeVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
