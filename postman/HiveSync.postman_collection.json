@@ -793,3 +793,91 @@
                 "key": "Accept",
                 "value": "application/json"
               },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"grant@tepukegold.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Grant', () => pm.expect(s.user.name).to.include('Grant'));",
+                  "pm.test('Role is orchardManager', () => pm.expect(s.user.role).to.eql('orchardManager'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my orchards",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orchards",
+              "host": ["{{baseUrl}}"],
+              "path": ["orchards"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json().find((x) => x.pollinators.length > 0);",
+                  "pm.collectionVariables.set('mOrchardId', o.id);",
+                  "pm.collectionVariables.set('mBlockId', o.blocks[0].id);",
+                  "pm.collectionVariables.set('recipientId', o.pollinators[0].id);",
+                  "console.log('Notice for', o.name, '->', o.pollinators[0].name);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a draft notice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
