@@ -74,7 +74,16 @@ export function NoticeFormPage() {
   );
 }
 
-function NoticeForm({ existing, orchards }: { existing?: NoticeDto; orchards: OrchardDto[] }) {
+function NoticeForm({
+  existing: opened,
+  orchards,
+}: {
+  existing?: NoticeDto;
+  orchards: OrchardDto[];
+}) {
+  // Edits are compared with the record as it was when the form opened. A refresh landing while it
+  // is open must not turn someone else's newer values (or version) into "changes" this person never made.
+  const [existing] = useState(opened);
   const { notices } = useData();
   const { ensureConfirmed } = useAuth();
   const navigate = useNavigate();
