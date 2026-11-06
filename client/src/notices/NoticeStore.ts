@@ -42,7 +42,13 @@ export class NoticeStore {
    */
   async refresh(): Promise<boolean> {
     try {
-      const notices = await this.api.list();
+      const downloaded = await this.api.list();
+      // A change that finished while this download was running is newer than what it returned.
+      const saved = new Map((await this.saved())?.notices.map((n) => [n.id, n]));
+      const notices = downloaded.map((n) => {
+        const mine = saved.get(n.id);
+        return mine && mine.version > n.version ? mine : n;
+      });
       await this.save({ notices, fetchedAt: this.now().toISOString() });
       return true;
     } catch (err) {
