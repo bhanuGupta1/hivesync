@@ -101,6 +101,7 @@ describe('App', () => {
 
   it('opens offline from the last signed-in user and says so calmly', async () => {
     localStorage.setItem('hivesync.lastUser', JSON.stringify({ v: 1, user: grant }));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { client } = fakeApi({
       'GET /auth/me': () => {
         throw new TypeError('Failed to fetch');
@@ -110,6 +111,20 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Kia ora, Grant' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       'Offline · showing what was saved on this phone',
+    );
+  });
+
+  it('says the server is unreachable, not offline, when the phone has signal', async () => {
+    localStorage.setItem('hivesync.lastUser', JSON.stringify({ v: 1, user: grant }));
+    const { client } = fakeApi({
+      'GET /auth/me': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    renderApp(client);
+    expect(await screen.findByRole('heading', { name: 'Kia ora, Grant' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "Can't reach HiveSync · showing what was saved on this phone",
     );
   });
 
