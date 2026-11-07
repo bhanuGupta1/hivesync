@@ -28,10 +28,13 @@ test('a beekeeper records hives with no signal, and they sync when signal return
   await expect(page.getByText(/Offline · 1 change saved on this phone/)).toBeVisible();
 
   await context.setOffline(false);
-  await expect(page.getByText('Synced').first()).toBeVisible();
-  const after = (await (await page.request.get('/api/placements')).json()) as {
-    hiveCount: number;
-  }[];
-  expect(after).toHaveLength(before.length + 1);
-  expect(after.some((p) => p.hiveCount === 7)).toBe(true);
+  await expect(page.getByText('Everything synced')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const after = (await (await page.request.get('/api/placements')).json()) as {
+        hiveCount: number;
+      }[];
+      return [after.length, after.filter((p) => p.hiveCount === 7).length];
+    })
+    .toEqual([before.length + 1, 1]);
 });
