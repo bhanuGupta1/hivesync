@@ -99,7 +99,7 @@ Version rules: placements start at version 1. Updates and deletes match `{ _id, 
 
 ## Notifications
 
-Services write outbox events inside the same transaction as the change (`placement.created`, `placement.collected`, `notice.published`, `notice.revised`, `notice.cancelled`, `notice.acknowledged`). A worker claims due events, resolves recipients through an Observer-style handler registry, and sends through a `PushSender` interface: `WebPushSender` wraps `web-push` (VAPID, encrypted payloads), `MemoryPushSender` is used in tests. Failures retry with backoff; 404/410 responses delete the subscription. Payloads contain a generic title and a same-origin in-app path only. Push is best effort; dashboards always show outstanding acknowledgements and placements due out within three days. Subscription endpoints must be HTTPS on a known push service host.
+Services write outbox events inside the same transaction as the change (`placement.created`, `placement.collected`, `notice.published`, `notice.revised`, `notice.cancelled`, `notice.acknowledged`). A worker claims due events, resolves recipients through an Observer-style handler registry, and sends through a `PushSender` interface: `WebPushSender` wraps `web-push` (VAPID, encrypted payloads), `MemoryPushSender` is used in tests. Failures retry with backoff; 404/410 responses delete the subscription. Payloads contain a generic title and a same-origin in-app path only. Push is best effort: the Notices list always puts unacknowledged notices first, and hive cards flag placements due out within three days. Subscription endpoints must be HTTPS on a known push service host.
 
 ## Security headers and limits
 
@@ -118,9 +118,9 @@ Helmet with a CSP that allows Google Identity Services (`script-src` and `frame-
 
 ## Client
 
-- Routes: `/login`, `/welcome` (onboarding), `/` (dashboard), `/placements`, `/placements/new`, `/placements/:id`, `/notices`, `/notices/new`, `/notices/:id`, `/settings`.
+- Routes: `/` (home), beekeepers `/hives`, `/hives/new`, `/hives/:id`, `/hives/:id/edit`; orchard managers `/orchards`; both `/notices`, `/notices/:id`; managers also `/notices/new`, `/notices/:id/edit`; `/settings`. Sign-in and onboarding are shown in place of the routes until there is an onboarded session.
 - Onboarding runs once after first sign-in: role-specific introduction, how offline work behaves, enable notifications (optional), install the app, done. Completion is stored on the user.
-- Service worker (`injectManifest`): precache the app shell, navigation fallback to `index.html` for app routes only (not `/api`), runtime cache for Google fonts, `push` and `notificationclick` handlers.
+- Service worker (`injectManifest`): precache the app shell, navigation fallback to `index.html` for app routes only (not `/api`), `push` and `notificationclick` handlers (a tap only ever opens a path inside the app, never another site or `/api`). The font is self-hosted, so there is no runtime cache.
 - Accessibility target WCAG 2.2 AA: semantic landmarks, labelled fields, visible focus, keyboard-only flows, colour contrast checked, reduced-motion respected.
 
 ## Testing and automation
@@ -128,5 +128,5 @@ Helmet with a CSP that allows Google Identity Services (`script-src` and `frame-
 - Server: Vitest + Supertest + `mongodb-memory-server` replica set. Unit tests for state transitions, CSRF, permission scope; integration tests per route (success, validation, 401/403/404/409, idempotent replay).
 - Client: Vitest + React Testing Library + `fake-indexeddb` for the command queue, sync engine and forms.
 - End-to-end: Playwright against the built client and an API backed by an in-memory MongoDB, using dev login: offline placement creation then sync, notice publish then acknowledge, onboarding.
-- CI (GitHub Actions): install, lint, typecheck, unit/integration tests with coverage, build, Playwright, `npm audit --audit-level=high`. CodeQL and Dependabot run separately.
-- Postman collection with tests for every endpoint.
+- CI (`.github/workflows/ci.yml`): install, lint, format check, typecheck, unit and integration tests, build, `npm audit --audit-level=high`, then Playwright. Dependabot proposes dependency updates weekly.
+- Postman collection: the beekeeper and manager flows, plus a security folder that attacks the API from outside the app. See `docs/testing.md` for every test case.
