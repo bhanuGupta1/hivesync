@@ -44,15 +44,19 @@ export function pushRoutes(ctx: AppContext) {
       throw validationFailed([{ path: 'endpoint', message: 'Unsupported push service' }]);
     }
     const user = currentUser(req);
-    const existing = await PushSubscriptionModel.findOne({ endpoint: input.endpoint });
-    // A device's endpoint belongs to one account; another account can't take it over.
-    if (existing && !existing.userId.equals(user._id))
-      throw forbidden('This device is registered to another account');
-    await PushSubscriptionModel.updateOne(
-      { endpoint: input.endpoint },
-      { $set: { userId: user._id, keys: input.keys } },
-      { upsert: true },
-    );
+    // A device's endpoint belongs to one account. Matching on endpoint and user in the same write
+    // means another account's row is never updated: the upsert hits the unique endpoint index.
+    try {
+      await PushSubscriptionModel.updateOne(
+        { endpoint: input.endpoint, userId: user._id },
+        { $set: { keys: input.keys } },
+        { upsert: true },
+      );
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000)
+        throw forbidden('This device is registered to another account');
+      throw err;
+    }
     res.status(201).json({ subscribed: true });
   });
 
