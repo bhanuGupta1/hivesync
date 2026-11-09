@@ -266,6 +266,14 @@ describe('acknowledging, revising and cancelling', () => {
       .expect(409);
   });
 
+  it('cannot reveal drafts to a beekeeper through the state filter', async () => {
+    const grant = await signIn(env, SEED.users.grant.email);
+    await createDraft(grant);
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const res = await aroha.agent.get('/api/notices?state=draft').expect(200);
+    expect(res.body).toEqual([]);
+  });
+
   it("hides another orchard business's notices", async () => {
     const lisa = await signIn(env, SEED.users.lisa.email);
     await lisa.agent.get(`/api/notices/${k3}`).expect(404);
