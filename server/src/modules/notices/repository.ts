@@ -15,8 +15,9 @@ export class NoticeRepository {
   }
 
   list(user: UserDoc, filter: { orchardId?: string; state?: string }) {
-    const query: Record<string, unknown> = { ...this.readScope(user), ...filter };
-    return NoticeModel.find(query)
+    // $and, not a merge: a filter may only narrow the caller's scope, never replace part of it.
+    const scoped: Record<string, unknown>[] = [this.readScope(user), filter];
+    return NoticeModel.find({ $and: scoped })
       .sort({ updatedAt: -1 })
       .limit(MAX_NOTICES_LISTED)
       .lean<NoticeRecord[]>();
