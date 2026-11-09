@@ -146,6 +146,14 @@ describe('reading placements', () => {
     ]);
   });
 
+  it("cannot widen a manager's view with an orchard filter", async () => {
+    const grant = await signIn(env, SEED.users.grant.email);
+    const res = await grant.agent
+      .get(`/api/placements?orchardId=${SEED.orchards.maketu.toString()}`)
+      .expect(200);
+    expect(res.body).toEqual([]);
+  });
+
   it("hides another business's placement as not found", async () => {
     const sam = await signIn(env, SEED.users.sam.email);
     await sam.agent.get(`/api/placements/${SEED.placements.k1}`).expect(404);
