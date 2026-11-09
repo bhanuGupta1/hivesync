@@ -6,7 +6,7 @@
 | API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 79                          |
 | Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 77                          |
 | Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                           |
-| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 61 requests, 144 assertions |
+| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 71 requests, 172 assertions |
 
 CI runs all of them on every push and pull request, after lint, format, typecheck, build and `npm audit --audit-level=high`.
 
@@ -33,7 +33,7 @@ What an attacker might try, and where the refusal is proven. "API" is `server/te
 | Headers: CSP `default-src 'self'`, `frame-ancestors 'none'`, `nosniff`, HSTS, no `X-Powered-By`, `Cache-Control: no-store` | present                               | API, Postman                                                                                                      |
 | Cookie flags: HttpOnly, SameSite=Lax, `Path=/api`                                                                          | present                               | Postman (every sign-in)                                                                                           |
 | Rate limit on writes (600 per 15 min per user)                                                                             | `RateLimit-Policy` header, 429 beyond | Postman                                                                                                           |
-| Push endpoint on an unknown host (including a cloud metadata address), or registered to another account                    | 422; 403                              | API `push.test.ts`                                                                                                |
+| Push endpoint on an unknown host (including a cloud metadata address), plain HTTP, or registered to another account        | 422; 403                              | API `push.test.ts`, Postman folder 5                                                                              |
 | Notification tap pointing at another site, `//host`, `javascript:` or `/api`                                               | opens Home instead                    | client `swNavigation.test.ts`                                                                                     |
 
 Passwords are never stored: sign-in is Google only. Hashing is used where it matters: HS256 (HMAC-SHA256) signs the session JWT, HMAC-SHA256 binds each CSRF token to its session and signs the login nonce, compared in constant time, and SHA-256 fingerprints idempotent requests.
