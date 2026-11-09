@@ -2753,6 +2753,454 @@
           ]
         }
       ]
+    },
+    {
+      "name": "5. Push notifications (secure messaging)",
+      "description": "The device side (PushManager.subscribe with the VAPID public key) runs in the browser; these requests drive the same API the app uses. Payloads are encrypted by web-push with the subscription keys and signed with VAPID.",
+      "item": [
+        {
+          "name": "Sign in as Aroha (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get the VAPID public key",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/public-key",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "public-key"]
+            },
+            "description": "The browser needs this to subscribe. The private key never leaves the server."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const key = pm.response.json().publicKey;",
+                  "pm.test('A P-256 public key (65 bytes, base64url)', () => pm.expect(key).to.match(/^[A-Za-z0-9_-]{86,88}$/));",
+                  "pm.test('Only the public half is ever sent', () => pm.expect(pm.response.text()).to.not.include('privateKey'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register this device for notifications",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/subscriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "subscriptions"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Subscribed', () => pm.expect(pm.response.json().subscribed).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown push service is refused (no server-side request forgery)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/subscriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "subscriptions"]
+            },
+            "description": "The server only ever calls known push services, so a subscription cannot point it at internal addresses.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://169.254.169.254/latest/meta-data\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plain HTTP endpoints are refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/subscriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "subscriptions"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"http://fcm.googleapis.com/fcm/send/x\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Sam (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sam@pukehina.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Sam', () => pm.expect(s.user.name).to.include('Sam'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another account cannot take over Aroha's device",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/subscriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "subscriptions"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is forbidden', () => pm.expect(pm.response.json().error.code).to.eql('forbidden'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Aroha (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Turn notifications off for this device",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/subscriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "subscriptions"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "variable": [
