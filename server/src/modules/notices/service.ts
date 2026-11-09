@@ -48,7 +48,6 @@ export class NoticeService {
   ) {}
 
   async list(user: UserDoc, query: NoticeListQuery) {
-    if (user.role === 'beekeeper' && query.state === 'draft') return [];
     const filter: { orchardId?: string; state?: string } = {};
     if (query.orchardId) filter.orchardId = query.orchardId;
     if (query.state) filter.state = query.state;
