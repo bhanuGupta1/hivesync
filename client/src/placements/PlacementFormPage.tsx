@@ -118,6 +118,15 @@ function PlacementForm({ existing: opened }: { existing: LocalPlacement | null }
           removeBy: values.removeBy !== existing.removeBy ? values.removeBy : undefined,
           notes: values.notes !== existing.notes ? values.notes : undefined,
         };
+        // Someone else's change arrived while the form was open: saving would quietly undo it.
+        const confirmed = await store.confirmedVersion(existing.id);
+        if (confirmed !== null && confirmed !== existing.version) {
+          setSaveError(
+            'Someone changed this placement while you were editing, so your changes were not saved. Go back to see the latest version, then edit it again.',
+          );
+          setSaving(false);
+          return;
+        }
         if (Object.values(changes).some((v) => v !== undefined))
           await store.update(existing.id, changes);
         navigate(`/hives/${existing.id}`, { replace: true });
