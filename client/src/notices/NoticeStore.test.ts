@@ -1,0 +1,53 @@
+import type { NoticeDto } from '@hivesync/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { deleteLocalDb, openLocalDb, type LocalDb } from '../data/localDb';
+import type { NoticesApi } from './noticesApi';
+import { NoticeStore } from './NoticeStore';
+
+const sent = {
+  id: '64c000000000000000000001',
+  state: 'published',
+  currentRevision: 1,
+  acknowledgements: [],
+  acknowledged: false,
+  version: 2,
+} as unknown as NoticeDto;
+const acked = {
+  ...sent,
+  acknowledged: true,
+  acknowledgements: [{ revision: 1, userId: 'u-aroha', userName: 'Aroha Ngata', at: 'now' }],
+} as NoticeDto;
+
+let db: LocalDb;
+beforeEach(async () => {
+  await deleteLocalDb('notice-test');
+  db = await openLocalDb('notice-test');
+});
+afterEach(() => db.close());
+
+describe('NoticeStore', () => {
+  it('keeps an acknowledgement when a download that started before it finishes after it', async () => {
+    let answer: (list: NoticeDto[]) => void = () => {};
+    const api = {
+      list: () => new Promise<NoticeDto[]>((resolve) => (answer = resolve)),
+      acknowledge: async () => acked,
+    } as unknown as NoticesApi;
+    const store = new NoticeStore(db, api);
+
+    const download = store.refresh();
+    await store.apply(() => api.acknowledge(sent.id, 1));
+    answer([sent]);
+    await download;
+
+    expect((await store.saved())!.notices[0]).toMatchObject({ acknowledged: true });
+  });
+
+  it('takes a newer server copy over the saved one', async () => {
+    const revised = { ...sent, currentRevision: 2, version: 3 } as NoticeDto;
+    const api = { list: async () => [revised] } as unknown as NoticesApi;
+    const store = new NoticeStore(db, api);
+    await store.apply(async () => acked);
+    await store.refresh();
+    expect((await store.saved())!.notices[0]).toMatchObject({ version: 3, currentRevision: 2 });
+  });
+});
