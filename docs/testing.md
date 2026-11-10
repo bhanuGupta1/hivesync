@@ -3,10 +3,10 @@
 | Suite                                             | Where                           | Run                | Cases                       |
 | ------------------------------------------------- | ------------------------------- | ------------------ | --------------------------- |
 | Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 17                          |
-| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 79                          |
-| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 77                          |
+| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 85                          |
+| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 79                          |
 | Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                           |
-| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 71 requests, 172 assertions |
+| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 77 requests, 187 assertions |
 
 CI runs all of them on every push and pull request, after lint, format, typecheck, build and `npm audit --audit-level=high`.
 
@@ -26,17 +26,23 @@ What an attacker might try, and where the refusal is proven. "API" is `server/te
 | Unregistered or unverified Google account; moving an existing Google link                                                  | refused                               | API                                                                                                               |
 | NoSQL operators in the body (`{"$gt": ""}`) or query (`orchardId[$ne]`)                                                    | 422 / 400, nobody signed in           | Postman                                                                                                           |
 | Extra fields: picking your own role, setting `pollinatorBusinessId`                                                        | 422 `validation_failed`               | Postman, API                                                                                                      |
-| Another business reads or changes a record                                                                                 | 404, as if it did not exist           | API, Postman                                                                                                      |
+| Another business reads or changes a record                                                                                 | 404, as if it did not exist           | API, Postman; a list filter cannot widen the scope (API)                                                          |
 | Wrong role: manager writes placements, beekeeper creates notices                                                           | 403 `forbidden`                       | API, Postman                                                                                                      |
 | Body over 32 kB; malformed JSON                                                                                            | 413; 400                              | API, Postman                                                                                                      |
 | Missing `Idempotency-Key`; same key reused for a different change                                                          | 400; 409 `idempotency_mismatch`       | API (both), Postman (missing key)                                                                                 |
 | Headers: CSP `default-src 'self'`, `frame-ancestors 'none'`, `nosniff`, HSTS, no `X-Powered-By`, `Cache-Control: no-store` | present                               | API, Postman                                                                                                      |
 | Cookie flags: HttpOnly, SameSite=Lax, `Path=/api`                                                                          | present                               | Postman (every sign-in)                                                                                           |
 | Rate limit on writes (600 per 15 min per user)                                                                             | `RateLimit-Policy` header, 429 beyond | Postman                                                                                                           |
-| Push endpoint on an unknown host (including a cloud metadata address), plain HTTP, or registered to another account        | 422; 403                              | API `push.test.ts`, Postman folder 5                                                                              |
+| Push endpoint on an unknown host (including a cloud metadata address), plain HTTP, or registered to another account        | 422; 403                              | API `push.test.ts` (including two accounts registering one device at once), Postman folder 5                      |
 | Notification tap pointing at another site, `//host`, `javascript:` or `/api`                                               | opens Home instead                    | client `swNavigation.test.ts`                                                                                     |
 
 Passwords are never stored: sign-in is Google only. Hashing is used where it matters: HS256 (HMAC-SHA256) signs the session JWT, HMAC-SHA256 binds each CSRF token to its session and signs the login nonce, compared in constant time, and SHA-256 fingerprints idempotent requests.
+
+## Notifications
+
+| Behaviour                                                                                                                                      | Proven in            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Delivery to the recipients' devices with generic lock-screen text; a gone subscription is forgotten; a failed send retries with growing delays | API `worker.test.ts` |
 
 ## Offline sync
 
@@ -55,12 +61,14 @@ Passwords are never stored: sign-in is Google only. Hashing is used where it mat
 
 ## Spray notices
 
-| Behaviour                                                                         | Proven in                                   |
-| --------------------------------------------------------------------------------- | ------------------------------------------- |
-| Drafts are private to the orchard business; only managers create them             | API                                         |
-| Sending needs 24 hours' notice (exactly 24 h is allowed); revisions too           | API, client, e2e                            |
-| Revising creates a new revision that needs a new acknowledgement; history is kept | API, client "what changed"                  |
-| Only the recipient business acknowledges, once per revision                       | API, client, e2e                            |
-| Cancelled notices refuse further changes                                          | API                                         |
-| The last downloaded list stays readable offline with its last-checked time        | client `notices.test.tsx`                   |
-| Times are New Zealand time whatever the device's zone                             | client `nzTime.test.ts`, `notices.test.tsx` |
+| Behaviour                                                                             | Proven in                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Drafts are private to the orchard business; only managers create them                 | API                                         |
+| Sending needs 24 hours' notice (exactly 24 h is allowed); revisions too               | API, client, e2e                            |
+| Revising creates a new revision that needs a new acknowledgement; history is kept     | API, client "what changed"                  |
+| Only the recipient business acknowledges, once per revision                           | API, client, e2e                            |
+| Cancelled notices refuse further changes                                              | API                                         |
+| The last downloaded list stays readable offline with its last-checked time            | client `notices.test.tsx`                   |
+| A download that started before an acknowledgement cannot undo it                      | client `NoticeStore.test.ts`                |
+| Cancelling keeps history and refuses later changes; a never-sent draft can be deleted | API, Postman                                |
+| Times are New Zealand time whatever the device's zone                                 | client `nzTime.test.ts`, `notices.test.tsx` |
