@@ -44,10 +44,16 @@ export class NoticeStore {
     try {
       const downloaded = await this.api.list();
       // A change that finished while this download was running is newer than what it returned.
+      // Acknowledging doesn't move the version (it isn't an edit), so it is compared separately.
       const saved = new Map((await this.saved())?.notices.map((n) => [n.id, n]));
       const notices = downloaded.map((n) => {
         const mine = saved.get(n.id);
-        return mine && mine.version > n.version ? mine : n;
+        const newer =
+          mine &&
+          (mine.version > n.version ||
+            (mine.version === n.version &&
+              mine.acknowledgements.length > n.acknowledgements.length));
+        return newer ? mine : n;
       });
       await this.save({ notices, fetchedAt: this.now().toISOString() });
       return true;
