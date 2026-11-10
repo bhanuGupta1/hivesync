@@ -121,8 +121,29 @@ describe('notice schemas', () => {
 });
 
 describe('pushSubscriptionSchema', () => {
+  it('refuses keys that could not encrypt a message', () => {
+    const endpoint = 'https://fcm.googleapis.com/x';
+    const ok = {
+      p256dh:
+        'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      auth: 'AAAAAAAAAAAAAAAAAAAAAA',
+    };
+    expect(pushSubscriptionSchema.safeParse({ endpoint, keys: ok }).success).toBe(true);
+    for (const keys of [
+      { ...ok, p256dh: 'short' },
+      { ...ok, p256dh: 'C' + ok.p256dh.slice(1) },
+      { ...ok, auth: 'not a secret' },
+    ]) {
+      expect(pushSubscriptionSchema.safeParse({ endpoint, keys }).success).toBe(false);
+    }
+  });
+
   it('only accepts HTTPS endpoints', () => {
-    const keys = { p256dh: 'BElongkey', auth: 'authsecret' };
+    const keys = {
+      p256dh:
+        'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      auth: 'AAAAAAAAAAAAAAAAAAAAAA',
+    };
     expect(
       pushSubscriptionSchema.safeParse({ endpoint: 'https://fcm.googleapis.com/x', keys }).success,
     ).toBe(true);
