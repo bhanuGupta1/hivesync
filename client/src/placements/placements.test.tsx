@@ -65,6 +65,7 @@ const json = (status: number, body?: unknown) =>
 function fakeApi() {
   const state = {
     online: true,
+    server: [k1],
     writes: [] as { method: string; path: string; key: string | null }[],
   };
   const fetchImpl = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
@@ -73,7 +74,7 @@ function fakeApi() {
     const path = String(url).replace('/api', '');
     if (method === 'GET' && path === '/auth/me')
       return json(200, { user: aroha, csrfToken: 'c' } satisfies SessionDto);
-    if (method === 'GET' && path.startsWith('/placements')) return json(200, [k1]);
+    if (method === 'GET' && path.startsWith('/placements')) return json(200, state.server);
     if (method === 'GET' && path === '/orchards') return json(200, orchards);
     const key = (init.headers as Record<string, string>)['Idempotency-Key'] ?? null;
     state.writes.push({ method, path, key });
@@ -169,6 +170,26 @@ describe('Hives', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("This phone couldn't save that");
     expect(screen.getByRole('button', { name: 'Save placement' })).toBeEnabled();
     expect(screen.getByLabelText('Remove by')).toHaveValue('2026-12-20');
+  });
+
+  it("refuses to save over a colleague's change that arrived while the form was open", async () => {
+    const user = userEvent.setup();
+    const { client, state } = fakeApi();
+    renderAt(client, `/hives/${k1.id}/edit`);
+    const count = await screen.findByLabelText('Number of hives');
+
+    // A colleague set 18 hives; the next refresh (here, the app regaining focus) brings it in.
+    state.server = [{ ...k1, hiveCount: 18, version: 2 }];
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((r) => setTimeout(r, 100));
+
+    await user.clear(count);
+    await user.type(count, '14');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'changed this placement while you were editing',
+    );
+    expect(state.writes).toHaveLength(0);
   });
 
   it('shows the field a validation problem belongs to', async () => {
