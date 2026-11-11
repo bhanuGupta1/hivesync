@@ -9,6 +9,39 @@
       "name": "0. Health",
       "item": [
         {
+          "name": "Login nonce for Google sign-in",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/nonce",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "nonce"]
+            },
+            "description": "Step 1 of Google sign-in. The nonce goes into the Google ID token and must match this cookie when the token comes back, which blocks login CSRF."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('A fresh random nonce', () => pm.expect(body.nonce).to.match(/^[A-Za-z0-9_-]{20,}$/));",
+                  "const c = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_login=')) || '';",
+                  "pm.test('Bound to this browser in a signed HttpOnly cookie', () => { pm.expect(c).to.include('HttpOnly'); pm.expect(c.toLowerCase()).to.include('samesite=lax'); pm.expect(c).to.include(body.nonce); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Health check",
           "request": {
             "method": "GET",
@@ -3110,7 +3143,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3157,7 +3190,7 @@
             "description": "The server only ever calls known push services, so a subscription cannot point it at internal addresses.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"https://169.254.169.254/latest/meta-data\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"https://169.254.169.254/latest/meta-data\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3204,7 +3237,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"http://fcm.googleapis.com/fcm/send/x\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"http://fcm.googleapis.com/fcm/send/x\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3220,6 +3253,118 @@
                 "exec": [
                   "pm.test('Status 422', () => pm.response.to.have.status(422));",
                   "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Grant (orchardManager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"grant@tepukegold.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Grant', () => pm.expect(s.user.name).to.include('Grant'));",
+                  "pm.test('Role is orchardManager', () => pm.expect(s.user.role).to.eql('orchardManager'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trigger: Grant sends a spray notice to Aroha's business",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{pushNoticeId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{pushNoticeId}}", "publish"]
+            },
+            "description": "Publishing writes a \"notice.published\" outbox event in the same transaction; the notification worker then encrypts and sends the push to every registered Kauri device (Section 11.1 shows a real one arriving).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{pushNoticeVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sent, so a push is queued for the Kauri beekeepers', () => pm.expect(pm.response.json().state).to.eql('published'));",
+                  "pm.test('Waiting for acknowledgement', () => pm.expect(pm.response.json().acknowledged).to.be.false);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh draft for this run, starting in 50 hours.",
+                  "const start = new Date(Date.now() + 50 * 3600000);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseUrl}}/notices'), method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', 'X-CSRF-Token': pm.collectionVariables.get('csrfToken') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ orchardId: pm.collectionVariables.get('mOrchardId'), recipientBusinessId: pm.collectionVariables.get('recipientId'), blockId: pm.collectionVariables.get('mBlockId'), product: 'Push trigger', plannedStart: start.toISOString(), plannedEnd: new Date(start.getTime() + 3600000).toISOString(), beePrecautions: 'Close hives before spraying.' }) }",
+                  "}, (err, res) => { const n = res.json(); pm.collectionVariables.set('pushNoticeId', n.id); pm.collectionVariables.set('pushNoticeVersion', n.version); });"
                 ]
               }
             }
@@ -3300,7 +3445,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3527,6 +3672,14 @@
     },
     {
       "key": "arohaSession",
+      "value": ""
+    },
+    {
+      "key": "pushNoticeId",
+      "value": ""
+    },
+    {
+      "key": "pushNoticeVersion",
       "value": ""
     }
   ]
