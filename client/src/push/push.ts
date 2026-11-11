@@ -56,7 +56,13 @@ export async function enablePush(client: HttpClient): Promise<PushState> {
     applicationServerKey: keyBytes(publicKey),
   });
   const { endpoint, keys } = subscription.toJSON();
-  await client.post('/push/subscriptions', { body: { endpoint, keys } });
+  try {
+    await client.post('/push/subscriptions', { body: { endpoint, keys } });
+  } catch (err) {
+    // The server didn't record it, so nothing would ever be sent: don't leave the device looking "on".
+    await subscription.unsubscribe();
+    throw err;
+  }
   return 'on';
 }
 
