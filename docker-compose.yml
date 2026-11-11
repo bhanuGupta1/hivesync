@@ -3,7 +3,8 @@ services:
     image: mongo:8.0
     command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27017']
     ports:
-      - '27017:27017'
+      # Loopback only: this development database has no authentication.
+      - '127.0.0.1:27017:27017'
     volumes:
       - mongo-data:/data/db
     healthcheck:
