@@ -42,14 +42,28 @@ export async function deliverDueEvents(
         const subscriptions = await PushSubscriptionModel.find({
           userId: { $in: delivery.userIds },
         }).lean();
+        // One broken device must not stop the others. The event is only retried when nothing got
+        // through, so devices that already received it are not sent it twice.
+        let delivered = 0;
+        let firstError: unknown = null;
         for (const sub of subscriptions) {
           if (!sub.keys) continue;
-          const outcome = await deps.sender.send(
-            { endpoint: sub.endpoint, keys: sub.keys },
-            delivery.message,
-          );
-          if (outcome === 'gone') await PushSubscriptionModel.deleteOne({ _id: sub._id });
+          try {
+            const outcome = await deps.sender.send(
+              { endpoint: sub.endpoint, keys: sub.keys },
+              delivery.message,
+            );
+            if (outcome === 'gone') await PushSubscriptionModel.deleteOne({ _id: sub._id });
+            else delivered += 1;
+          } catch (err) {
+            firstError ??= err;
+            deps.logger.warn(
+              { err, eventId: event.id, subscriptionId: sub._id.toString() },
+              'push to one device failed',
+            );
+          }
         }
+        if (firstError && delivered === 0) throw firstError;
       }
       await OutboxModel.updateOne(
         { _id: event._id },
