@@ -3309,6 +3309,62 @@
         },
         {
           "name": "Trigger: Grant sends a spray notice to Aroha's business",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{pushNoticeId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{pushNoticeId}}", "publish"]
+            },
+            "description": "Publishing writes a \"notice.published\" outbox event in the same transaction; the notification worker then encrypts and sends the push to every registered Kauri device (Section 11.1 shows a real one arriving).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{pushNoticeVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sent, so a push is queued for the Kauri beekeepers', () => pm.expect(pm.response.json().state).to.eql('published'));",
+                  "pm.test('Waiting for acknowledgement', () => pm.expect(pm.response.json().acknowledged).to.be.false);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh draft for this run, starting in 50 hours.",
+                  "const start = new Date(Date.now() + 50 * 3600000);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseUrl}}/notices'), method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', 'X-CSRF-Token': pm.collectionVariables.get('csrfToken') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ orchardId: pm.collectionVariables.get('mOrchardId'), recipientBusinessId: pm.collectionVariables.get('recipientId'), blockId: pm.collectionVariables.get('mBlockId'), product: 'Push trigger', plannedStart: start.toISOString(), plannedEnd: new Date(start.getTime() + 3600000).toISOString(), beePrecautions: 'Close hives before spraying.' }) }",
+                  "}, (err, res) => { const n = res.json(); pm.collectionVariables.set('pushNoticeId', n.id); pm.collectionVariables.set('pushNoticeVersion', n.version); });"
                 ]
               }
             }
@@ -3389,7 +3445,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3616,6 +3672,14 @@
     },
     {
       "key": "arohaSession",
+      "value": ""
+    },
+    {
+      "key": "pushNoticeId",
+      "value": ""
+    },
+    {
+      "key": "pushNoticeVersion",
       "value": ""
     }
   ]
