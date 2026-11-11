@@ -4,8 +4,8 @@ import { SEED, signIn, useTestEnv, writeHeaders, type SignedIn } from './helpers
 
 const env = useTestEnv();
 const keys = {
-  p256dh: 'test-p256dh-key',
-  auth: 'test-auth',
+  p256dh: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  auth: 'AAAAAAAAAAAAAAAAAAAAAA',
 };
 const endpoint = 'https://fcm.googleapis.com/fcm/send/device-1';
 
