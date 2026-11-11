@@ -9,6 +9,39 @@
       "name": "0. Health",
       "item": [
         {
+          "name": "Login nonce for Google sign-in",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/nonce",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "nonce"]
+            },
+            "description": "Step 1 of Google sign-in. The nonce goes into the Google ID token and must match this cookie when the token comes back, which blocks login CSRF."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('A fresh random nonce', () => pm.expect(body.nonce).to.match(/^[A-Za-z0-9_-]{20,}$/));",
+                  "const c = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_login=')) || '';",
+                  "pm.test('Bound to this browser in a signed HttpOnly cookie', () => { pm.expect(c).to.include('HttpOnly'); pm.expect(c.toLowerCase()).to.include('samesite=lax'); pm.expect(c).to.include(body.nonce); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Health check",
           "request": {
             "method": "GET",
@@ -3110,7 +3143,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/postman-demo-device\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3157,7 +3190,7 @@
             "description": "The server only ever calls known push services, so a subscription cannot point it at internal addresses.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"https://169.254.169.254/latest/meta-data\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"https://169.254.169.254/latest/meta-data\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3204,7 +3237,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"endpoint\": \"http://fcm.googleapis.com/fcm/send/x\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "raw": "{\n  \"endpoint\": \"http://fcm.googleapis.com/fcm/send/x\",\n  \"keys\": {\n    \"p256dh\": \"BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"auth\": \"AAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
