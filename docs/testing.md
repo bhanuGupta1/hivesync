@@ -2,11 +2,11 @@
 
 | Suite                                             | Where                           | Run                | Cases                       |
 | ------------------------------------------------- | ------------------------------- | ------------------ | --------------------------- |
-| Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 17                          |
-| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 85                          |
-| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 79                          |
+| Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 18                          |
+| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 86                          |
+| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 81                          |
 | Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                           |
-| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 77 requests, 187 assertions |
+| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 81 requests, 198 assertions |
 
 CI runs all of them on every push and pull request, after lint, format, typecheck, build and `npm audit --audit-level=high`.
 
