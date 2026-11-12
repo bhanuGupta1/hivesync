@@ -215,10 +215,12 @@ describe('API basics', () => {
       .set({ ...writeHeaders(session), 'Content-Type': 'application/json' })
       .send('{"onboarded":');
     expect(bad.status).toBe(400);
+    expect(bad.headers['cache-control']).toBe('no-store');
     const big = await session.agent
       .patch('/api/me')
       .set(writeHeaders(session))
       .send({ onboarded: true, padding: 'x'.repeat(40_000) });
     expect(big.status).toBe(413);
+    expect(big.headers['cache-control']).toBe('no-store');
   });
 });
