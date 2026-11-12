@@ -42,6 +42,23 @@ describe('NoticeStore', () => {
     expect((await store.saved())!.notices[0]).toMatchObject({ acknowledged: true });
   });
 
+  it('does not bring back a draft deleted while a download was running', async () => {
+    const draft = { ...sent, state: 'draft', currentRevision: null } as NoticeDto;
+    let answer: (list: NoticeDto[]) => void = () => {};
+    const api = {
+      list: () => new Promise<NoticeDto[]>((resolve) => (answer = resolve)),
+    } as unknown as NoticesApi;
+    const store = new NoticeStore(db, api);
+    await store.apply(async () => draft);
+
+    const download = store.refresh();
+    await store.apply(async () => undefined, draft.id);
+    answer([draft]);
+    await download;
+
+    expect((await store.saved())!.notices).toEqual([]);
+  });
+
   it('takes a newer server copy over the saved one', async () => {
     const revised = { ...sent, currentRevision: 2, version: 3 } as NoticeDto;
     const api = { list: async () => [revised] } as unknown as NoticesApi;
