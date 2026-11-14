@@ -81,7 +81,7 @@ const json = (status: number, body?: unknown) =>
 
 /** Just enough of the notice API for the screens, holding notices in memory. */
 function fakeApi(user: UserDto, notices: NoticeDto[] = []) {
-  const state = { online: true, tooLate: false, notices };
+  const state = { online: true, tooLate: false, notices, notListed: [] as NoticeDto[] };
   const fetchImpl = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
     if (!state.online) throw new TypeError('Failed to fetch');
     const method = init.method ?? 'GET';
@@ -97,6 +97,12 @@ function fakeApi(user: UserDto, notices: NoticeDto[] = []) {
     if (path.startsWith('/placements')) return json(200, []);
     if (path === '/orchards') return json(200, orchards);
     if (method === 'GET' && path === '/notices') return json(200, state.notices);
+    if (method === 'GET' && path.startsWith('/notices/')) {
+      const one = [...state.notices, ...state.notListed].find((n) => path === `/notices/${n.id}`);
+      return one
+        ? json(200, one)
+        : json(404, { error: { code: 'not_found', message: 'Not found' } });
+    }
     if (method === 'POST' && path === '/notices') {
       const { orchardId, recipientBusinessId, ...content } = body;
       const draft = sentNotice({
@@ -247,6 +253,20 @@ describe('Spray notices', () => {
     expect(row).toHaveTextContent('Movento');
     expect(row).toHaveTextContent('Sivanto Prime');
     expect(within(changes).queryByRole('row', { name: /Starts/ })).not.toBeInTheDocument();
+  });
+
+  it('opens a notice that is not in the downloaded list by fetching it', async () => {
+    const older = sentNotice({ id: '64c000000000000000000077' });
+    const { client, state } = fakeApi(aroha, []);
+    state.notListed = [older];
+    renderAt(client, `/notices/${older.id}`);
+    expect(await screen.findByRole('button', { name: 'Acknowledge' })).toBeInTheDocument();
+  });
+
+  it('says a notice is not available when the server does not have it', async () => {
+    const { client } = fakeApi(aroha, []);
+    renderAt(client, '/notices/64c000000000000000000088');
+    expect(await screen.findByText('Spray notice not found')).toBeInTheDocument();
   });
 
   it('keeps the last downloaded notices readable offline, saying when they were checked', async () => {
