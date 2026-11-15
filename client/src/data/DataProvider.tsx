@@ -90,10 +90,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', onReturn);
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
-    // A change saved while online goes straight away. Syncs already running absorb the call, and
-    // a finished sync leaves nothing waiting, so this settles instead of looping.
+    // A change saved while online goes straight away. A sync already running takes the call as
+    // "run once more" (so a change saved mid-sync is not left waiting), and a finished sync leaves
+    // nothing pending, so this settles instead of looping.
     const stopWatching = parts.store.subscribe(() => {
-      if (!navigator.onLine || parts.engine.getStatus() === 'syncing') return;
+      if (!navigator.onLine) return;
       void parts.store.counts().then(({ pending }) => {
         if (pending > 0) void parts.engine.sync();
       });
