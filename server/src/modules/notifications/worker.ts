@@ -6,6 +6,9 @@ import { handlers } from './handlers.js';
 import { OutboxModel, type EventType } from './outboxModel.js';
 
 const LOCK_MS = 30_000;
+
+/** Another worker took the event over after this one's lease ran out: stop without recording. */
+class LostClaim extends Error {}
 const MAX_ATTEMPTS = 6;
 
 /** Retry delays grow 30 s, 1 min, 2 min ... capped at 30 min. */
@@ -32,6 +35,18 @@ export async function deliverDueEvents(
       { sort: { nextAttemptAt: 1 }, returnDocument: 'after' },
     );
     if (!event) break;
+    // The lease is the claim: renewed before each send and required when recording the outcome, so
+    // a worker whose lease ran out (and was reclaimed by another) can never overwrite the result.
+    let claim = event.lockedUntil!;
+    const renew = async () => {
+      const next = new Date(deps.clock.now().getTime() + LOCK_MS);
+      const res = await OutboxModel.updateOne(
+        { _id: event._id, lockedUntil: claim },
+        { $set: { lockedUntil: next } },
+      );
+      if (res.modifiedCount === 0) throw new LostClaim();
+      claim = next;
+    };
 
     try {
       const handler = handlers[event.type as EventType] as (
@@ -48,6 +63,7 @@ export async function deliverDueEvents(
         let firstError: unknown = null;
         for (const sub of subscriptions) {
           if (!sub.keys) continue;
+          await renew();
           try {
             const outcome = await deps.sender.send(
               { endpoint: sub.endpoint, keys: sub.keys },
@@ -56,6 +72,7 @@ export async function deliverDueEvents(
             if (outcome === 'gone') await PushSubscriptionModel.deleteOne({ _id: sub._id });
             else delivered += 1;
           } catch (err) {
+            if (err instanceof LostClaim) throw err;
             firstError ??= err;
             deps.logger.warn(
               { err, eventId: event.id, subscriptionId: sub._id.toString() },
@@ -66,16 +83,20 @@ export async function deliverDueEvents(
         if (firstError && delivered === 0) throw firstError;
       }
       await OutboxModel.updateOne(
-        { _id: event._id },
+        { _id: event._id, lockedUntil: claim },
         { $set: { sentAt: deps.clock.now(), lockedUntil: null, lastError: null } },
       );
     } catch (err) {
+      if (err instanceof LostClaim) {
+        deps.logger.info({ eventId: event.id }, 'notification taken over by another worker');
+        continue;
+      }
       deps.logger.warn(
         { err, eventId: event.id, type: event.type },
         'notification delivery failed',
       );
       await OutboxModel.updateOne(
-        { _id: event._id },
+        { _id: event._id, lockedUntil: claim },
         {
           $set: {
             lockedUntil: null,
