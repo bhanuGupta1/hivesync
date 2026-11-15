@@ -35,6 +35,8 @@ export class WebPushSender implements PushSender {
       await webpush.sendNotification(subscription, JSON.stringify(message), {
         TTL: 60 * 60 * 24,
         urgency: 'high',
+        // Bounded, so one slow push service cannot outlast the worker's lease on the event.
+        timeout: 10_000,
       });
       return 'sent';
     } catch (err) {
