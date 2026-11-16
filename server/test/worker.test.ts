@@ -94,6 +94,29 @@ describe('notification worker', () => {
     expect(event?.sentAt).toBeInstanceOf(Date);
   });
 
+  it('stops without recording anything when another worker has taken the event over', async () => {
+    const grant = await signIn(env, SEED.users.grant.email);
+    const secondPhone = 'https://fcm.googleapis.com/fcm/send/second-phone';
+    await subscribe(grant, grantDevice);
+    await subscribe(grant, secondPhone);
+    await acknowledge();
+    const reached: string[] = [];
+    const sender: PushSender = {
+      enabled: true,
+      send: async (sub) => {
+        reached.push(sub.endpoint);
+        // While this send was slow, the lease ran out and another worker claimed the event.
+        await OutboxModel.updateOne({}, { $set: { lockedUntil: new Date(Date.now() + 999_000) } });
+        return 'sent';
+      },
+    };
+
+    await deliverDueEvents(deps(sender));
+    expect(reached).toHaveLength(1);
+    const event = await OutboxModel.findOne({ type: 'notice.acknowledged' }).lean();
+    expect(event?.sentAt).toBeNull();
+  });
+
   it('retries a failed delivery later, with a growing delay', async () => {
     await subscribe(await signIn(env, SEED.users.grant.email), grantDevice);
     await acknowledge();
