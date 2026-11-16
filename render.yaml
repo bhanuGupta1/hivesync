@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: hivesync
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: TRUST_PROXY
+        value: 1
+      - key: CLIENT_ORIGINS
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        value: 763761811604-uupks6ou543c1f1cc8opv5kvi2bpv13e.apps.googleusercontent.com
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CSRF_SECRET
+        generateValue: true
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
