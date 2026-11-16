@@ -39,6 +39,8 @@ export async function deliverDueEvents(
     // a worker whose lease ran out (and was reclaimed by another) can never overwrite the result.
     let claim = event.lockedUntil!;
     const renew = async () => {
+      // A lease that has run out is lost even if nobody has taken the event yet.
+      if (claim <= deps.clock.now()) throw new LostClaim();
       const next = new Date(deps.clock.now().getTime() + LOCK_MS);
       const res = await OutboxModel.updateOne(
         { _id: event._id, lockedUntil: claim },
@@ -53,6 +55,7 @@ export async function deliverDueEvents(
         p: unknown,
       ) => ReturnType<(typeof handlers)[EventType]>;
       const delivery = await handler(event.payload);
+      if (claim <= deps.clock.now()) throw new LostClaim();
       if (delivery && deps.sender.enabled && delivery.userIds.length > 0) {
         const subscriptions = await PushSubscriptionModel.find({
           userId: { $in: delivery.userIds },
