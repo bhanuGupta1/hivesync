@@ -4,6 +4,8 @@ export interface GoogleIdentity {
   sub: string;
   email: string;
   emailVerified: boolean;
+  /** The Google Workspace domain (the `hd` claim), when the account belongs to one. */
+  hostedDomain: string | null;
   name: string;
   nonce: string | undefined;
 }
@@ -33,6 +35,7 @@ export function createGoogleVerifier(clientId: string): GoogleVerifier {
         sub: payload.sub,
         email: payload.email.toLowerCase(),
         emailVerified: payload.email_verified === true,
+        hostedDomain: payload.hd ?? null,
         name: payload.name ?? payload.email,
         nonce: payload.nonce,
       };
