@@ -100,6 +100,16 @@ export class PlacementStore {
   }
 
   /** Orchards and blocks from the last refresh, for forms and names while offline. */
+  /** Whether a sync would send anything: a waiting change not held behind a paused or refused one. */
+  async hasReady(): Promise<boolean> {
+    const held = new Set<string>();
+    for (const c of await this.queue()) {
+      if (c.state === 'conflict' || c.state === 'failed') held.add(c.placementId);
+      else if (!held.has(c.placementId)) return true;
+    }
+    return false;
+  }
+
   async orchards(): Promise<OrchardSnapshot | null> {
     return ((await this.db.get('meta', 'orchards')) as OrchardSnapshot | undefined) ?? null;
   }
