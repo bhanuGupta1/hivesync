@@ -211,8 +211,9 @@ describe('SyncEngine', () => {
     expect(viewA).toMatchObject({ sync: 'conflict', hiveCount: 10 });
     expect(viewA?.serverCopy).toMatchObject({ hiveCount: 20, version: 2 });
     expect(await store.get(b)).toMatchObject({ hiveCount: 6, sync: 'synced' });
-    // The second change to A waited behind the conflict.
+    // The second change to A waited behind the conflict, and does not count as ready to send.
     expect(server.calls.filter((c) => c.id === a && c.method === 'PATCH')).toHaveLength(1);
+    expect(await store.hasReady()).toBe(false);
 
     const conflictKey = server.calls.find((c) => c.id === a && c.method === 'PATCH')!.key;
     await store.reapply(a);
@@ -265,6 +266,7 @@ describe('SyncEngine', () => {
       problem: "Your business isn't assigned to that orchard block",
     });
     expect(await store.counts()).toEqual({ pending: 1, conflicts: 0, failed: 1 });
+    expect(await store.hasReady()).toBe(false);
     await store.discard(a);
     expect(await store.get(a)).toBeNull();
     expect(await store.queue()).toHaveLength(0);
