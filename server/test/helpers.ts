@@ -40,10 +40,14 @@ export class FakeGoogle implements GoogleVerifier {
   static credential(
     identity: Partial<GoogleIdentity> & { sub: string; email: string; nonce?: string },
   ) {
-    return JSON.stringify({ emailVerified: true, name: identity.email, ...identity }).padEnd(
-      24,
-      ' ',
-    );
+    // Seeded users stand for Workspace accounts, so Google is authoritative for their domain.
+    const hostedDomain = identity.email.split('@')[1] ?? null;
+    return JSON.stringify({
+      emailVerified: true,
+      hostedDomain,
+      name: identity.email,
+      ...identity,
+    }).padEnd(24, ' ');
   }
 }
 
