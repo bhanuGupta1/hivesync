@@ -80,13 +80,18 @@ export function authRoutes(ctx: AppContext) {
     if (!identity.emailVerified) throw forbidden('Your Google email address is not verified');
 
     // Identity is Google's stable subject id. A pre-registered user is linked to it once, by
-    // verified email; an existing link is never replaced.
+    // email, and only when Google is authoritative for that address (Gmail, or the Workspace
+    // domain it belongs to); an existing link is never replaced.
+    const domain = identity.email.split('@')[1];
+    const emailIsGoogles = domain === 'gmail.com' || identity.hostedDomain === domain;
     let user = await UserModel.findOne({ googleSub: identity.sub });
-    user ??= await UserModel.findOneAndUpdate(
-      { email: identity.email, googleSub: { $exists: false } },
-      { $set: { googleSub: identity.sub } },
-      { returnDocument: 'after' },
-    );
+    if (!user && emailIsGoogles) {
+      user = await UserModel.findOneAndUpdate(
+        { email: identity.email, googleSub: { $exists: false } },
+        { $set: { googleSub: identity.sub } },
+        { returnDocument: 'after' },
+      );
+    }
     if (!user)
       throw forbidden(
         "This Google account isn't registered with HiveSync. Ask your business to add you.",
