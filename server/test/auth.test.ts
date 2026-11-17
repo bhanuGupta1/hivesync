@@ -6,7 +6,7 @@ import { CLIENT_ORIGIN, FakeGoogle, SEED, signIn, useTestEnv, writeHeaders } fro
 const env = useTestEnv();
 
 async function googleSignIn(
-  identity: { sub: string; email: string; emailVerified?: boolean },
+  identity: { sub: string; email: string; emailVerified?: boolean; hostedDomain?: string | null },
   nonceOverride?: string,
 ) {
   const agent = request.agent(env.app);
@@ -57,6 +57,17 @@ describe('Google sign-in', () => {
     const { res } = await googleSignIn({ sub: 'stranger', email: 'stranger@example.com' });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('forbidden');
+  });
+
+  it('does not link by email when Google is not authoritative for that address', async () => {
+    const { res } = await googleSignIn({
+      sub: 'outside-account',
+      email: SEED.users.aroha.email,
+      hostedDomain: null,
+    });
+    expect(res.status).toBe(403);
+    const aroha = await UserModel.findOne({ email: SEED.users.aroha.email }).lean();
+    expect(aroha?.googleSub).toBeUndefined();
   });
 
   it('refuses unverified Google emails', async () => {
