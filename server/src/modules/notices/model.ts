@@ -49,8 +49,9 @@ const noticeSchema = new Schema(
 );
 
 // Each list query: the caller's business (and state), newest change first.
-noticeSchema.index({ orchardBusinessId: 1, state: 1, updatedAt: -1 });
-noticeSchema.index({ recipientBusinessId: 1, state: 1, updatedAt: -1 });
+// Equality, then sort, then range: a beekeeper's state filter is an $in, so it comes last.
+noticeSchema.index({ orchardBusinessId: 1, updatedAt: -1, _id: -1 });
+noticeSchema.index({ recipientBusinessId: 1, updatedAt: -1, _id: -1, state: 1 });
 
 export type Notice = InferSchemaType<typeof noticeSchema>;
 export type NoticeDoc = HydratedDocument<Notice>;
