@@ -18,6 +18,9 @@ export class NoticeStore {
   private readonly listeners = new Set<() => void>();
   /** Drafts deleted on this device; a download that started before the delete must not restore them. */
   private readonly deleted = new Set<string>();
+  /** When each notice was last changed on this device, counted in changes made here. */
+  private readonly changedAt = new Map<string, number>();
+  private changes = 0;
 
   constructor(
     private readonly db: LocalDb,
@@ -44,6 +47,7 @@ export class NoticeStore {
    */
   async refresh(): Promise<boolean> {
     try {
+      const startedAt = this.changes;
       const downloaded = await this.api.list();
       // A change that finished while this download was running is newer than what it returned.
       // Acknowledging doesn't move the version (it isn't an edit), so it is compared separately.
@@ -59,6 +63,12 @@ export class NoticeStore {
                 mine.acknowledgements.length > n.acknowledgements.length));
           return newer ? mine : n;
         });
+      // A notice created or changed here while the list was being fetched may be missing from it.
+      const listed = new Set(downloaded.map((n) => n.id));
+      for (const [id, at] of this.changedAt) {
+        const mine = saved.get(id);
+        if (at > startedAt && mine && !listed.has(id)) notices.unshift(mine);
+      }
       await this.save({ notices, fetchedAt: this.now().toISOString() });
       return true;
     } catch (err) {
@@ -75,6 +85,7 @@ export class NoticeStore {
   ): Promise<NoticeDto | void> {
     const result = await change();
     if (!result && deletedId) this.deleted.add(deletedId);
+    if (result) this.changedAt.set(result.id, ++this.changes);
     const snapshot = (await this.saved()) ?? { notices: [], fetchedAt: this.now().toISOString() };
     let notices = snapshot.notices.filter((n) => n.id !== (result ? result.id : deletedId));
     if (result) notices = [result, ...notices];
