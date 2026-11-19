@@ -3,8 +3,8 @@
 | Suite                                             | Where                           | Run                | Cases                       |
 | ------------------------------------------------- | ------------------------------- | ------------------ | --------------------------- |
 | Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 18                          |
-| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 88                          |
-| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 85                          |
+| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 94                          |
+| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 86                          |
 | Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                           |
 | Postman / Newman (from outside the app)           | `postman/`                      | see README         | 81 requests, 198 assertions |
 
@@ -16,6 +16,7 @@ What an attacker might try, and where the refusal is proven. "API" is `server/te
 
 | Attempt                                                                                                                    | Expected                              | Proven in                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A Google account is linked by email only when Google owns the address (Gmail or its Workspace domain)                      | 403, no link                          | API "does not link by email when Google is not authoritative"                                                     |
 | No session, garbage cookie                                                                                                 | 401 `unauthenticated`                 | API `sessions`, Postman                                                                                           |
 | Forged JWT: `alg: none`, guessed secret, tampered signature                                                                | 401                                   | API "rejects a tampered session token", Postman (forged with CryptoJS in the pre-request script)                  |
 | Stolen token replayed after sign-out                                                                                       | 401 (session `jti` revoked)           | API "ends the session on logout…", Postman (with a control request proving a hand-sent cookie reaches the server) |
@@ -40,9 +41,11 @@ Passwords are never stored: sign-in is Google only. Hashing is used where it mat
 
 ## Notifications
 
-| Behaviour                                                                                                                                      | Proven in            |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| Delivery to the recipients' devices with generic lock-screen text; a gone subscription is forgotten; a failed send retries with growing delays | API `worker.test.ts` |
+| Behaviour                                                                                                                                      | Proven in                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Delivery to the recipients' devices with generic lock-screen text; a gone subscription is forgotten; a failed send retries with growing delays | API `worker.test.ts`                |
+| Only the worker holding a live lease sends and records: a takeover or an expired lease stops it without recording                              | API `worker.test.ts`                |
+| Each push send is time-limited (10 s), so a slow push service cannot outlast the lease                                                         | `server/src/modules/push/sender.ts` |
 
 ## Offline sync
 
@@ -56,6 +59,8 @@ Passwords are never stored: sign-in is Google only. Hashing is used where it mat
 | A refresh landing while a change waits does not overwrite it                                            | client `sync.test.ts`                                                                                          |
 | A refused change is listed as failed and can be discarded                                               | client `sync.test.ts`                                                                                          |
 | Nothing is sent after sign-out or user switch                                                           | client `sync.test.ts`                                                                                          |
+| A placement saved while another is still syncing is sent in the same session                            | client `placements.test.tsx`                                                                                   |
+| Changes held behind a conflict or refusal do not trigger repeated syncs                                 | client `sync.test.ts` (`hasReady`)                                                                             |
 | A storage failure keeps the form and says so                                                            | client `placements.test.tsx`                                                                                   |
 | Signal but no server says "Can't reach HiveSync", not "Offline"                                         | client `App.test.tsx`                                                                                          |
 
@@ -70,5 +75,12 @@ Passwords are never stored: sign-in is Google only. Hashing is used where it mat
 | Cancelled notices refuse further changes                                              | API                                         |
 | The last downloaded list stays readable offline with its last-checked time            | client `notices.test.tsx`                   |
 | A download that started before an acknowledgement cannot undo it                      | client `NoticeStore.test.ts`                |
+| A draft deleted, or created, while a download runs stays deleted, or stays listed     | client `NoticeStore.test.ts`                |
 | Cancelling keeps history and refuses later changes; a never-sent draft can be deleted | API, Postman                                |
 | Times are New Zealand time whatever the device's zone                                 | client `nzTime.test.ts`, `notices.test.tsx` |
+
+## Database
+
+| Behaviour                                                           | Proven in                             |
+| ------------------------------------------------------------------- | ------------------------------------- |
+| Every list query is served in order by an index (no in-memory sort) | API `indexes.test.ts` (explain plans) |
