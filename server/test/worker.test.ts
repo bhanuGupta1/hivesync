@@ -10,7 +10,7 @@ const env = useTestEnv();
 const notice = SEED.notices.k3Published.toString();
 const grantDevice = 'https://fcm.googleapis.com/fcm/send/grant-phone';
 const keys = {
-  p256dh: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  p256dh: 'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU',
   auth: 'AAAAAAAAAAAAAAAAAAAAAA',
 };
 
