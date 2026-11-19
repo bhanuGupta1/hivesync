@@ -85,6 +85,8 @@ export async function deliverDueEvents(
         }
         if (firstError && delivered === 0) throw firstError;
       }
+      // Matching the claim is enough: a takeover changes lockedUntil, so this then matches nothing.
+      // If nobody took over, recording "sent" (even late) is what stops a second delivery.
       await OutboxModel.updateOne(
         { _id: event._id, lockedUntil: claim },
         { $set: { sentAt: deps.clock.now(), lockedUntil: null, lastError: null } },
