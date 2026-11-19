@@ -1,3 +1,4 @@
+import { ECDH } from 'node:crypto';
 import { Router } from 'express';
 import { pushSubscriptionSchema, pushUnsubscribeSchema } from '@hivesync/shared';
 import type { AppContext } from '../../context.js';
@@ -5,6 +6,16 @@ import { forbidden, validationFailed } from '../../lib/errors.js';
 import { currentUser } from '../../middleware/security.js';
 import { parse } from '../../middleware/validate.js';
 import { PushSubscriptionModel } from './subscriptionModel.js';
+
+/** The shape check passes any 65 bytes; encrypting a push needs a real point on the P-256 curve. */
+function isP256Point(key: string) {
+  try {
+    ECDH.convertKey(Buffer.from(key, 'base64url'), 'prime256v1');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Browser push services the server is willing to call. Anything else could be used to make the
  * server send requests to arbitrary hosts. */
@@ -42,6 +53,9 @@ export function pushRoutes(ctx: AppContext) {
     const input = parse(pushSubscriptionSchema, req.body);
     if (!isAllowedPushEndpoint(input.endpoint)) {
       throw validationFailed([{ path: 'endpoint', message: 'Unsupported push service' }]);
+    }
+    if (!isP256Point(input.keys.p256dh)) {
+      throw validationFailed([{ path: 'keys.p256dh', message: 'Invalid push key' }]);
     }
     const user = currentUser(req);
     // A device's endpoint belongs to one account. Matching on endpoint and user in the same write
