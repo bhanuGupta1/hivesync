@@ -4,7 +4,7 @@ import { SEED, signIn, useTestEnv, writeHeaders, type SignedIn } from './helpers
 
 const env = useTestEnv();
 const keys = {
-  p256dh: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  p256dh: 'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU',
   auth: 'AAAAAAAAAAAAAAAAAAAAAA',
 };
 const endpoint = 'https://fcm.googleapis.com/fcm/send/device-1';
@@ -26,6 +26,16 @@ describe('push subscriptions', () => {
     const res = await subscribe(aroha, 'https://evil.example/collect');
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('validation_failed');
+  });
+
+  it('refuses a key that has the right shape but is not a point on the P-256 curve', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const res = await aroha.agent
+      .post('/api/push/subscriptions')
+      .set(writeHeaders(aroha))
+      .send({ endpoint, keys: { ...keys, p256dh: 'B' + 'A'.repeat(86) } });
+    expect(res.status).toBe(422);
+    expect(res.body.error.details).toEqual([{ path: 'keys.p256dh', message: 'Invalid push key' }]);
   });
 
   it("does not let another account take over a device's endpoint", async () => {
