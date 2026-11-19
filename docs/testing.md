@@ -1,12 +1,12 @@
 # Testing
 
-| Suite                                             | Where                           | Run                | Cases                       |
-| ------------------------------------------------- | ------------------------------- | ------------------ | --------------------------- |
-| Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 18                          |
-| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 94                          |
-| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 86                          |
-| Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                           |
-| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 81 requests, 198 assertions |
+| Suite                                             | Where                           | Run                | Cases                                 |
+| ------------------------------------------------- | ------------------------------- | ------------------ | ------------------------------------- |
+| Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 18                                    |
+| API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 94                                    |
+| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 86                                    |
+| Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                                     |
+| Postman / Newman (from outside the app)           | `postman/`                      | see README         | 79 requests (81 runs), 198 assertions |
 
 CI runs all of them on every push and pull request, after lint, format, typecheck, build and `npm audit --audit-level=high`.
 
@@ -81,6 +81,6 @@ Passwords are never stored: sign-in is Google only. Hashing is used where it mat
 
 ## Database
 
-| Behaviour                                                           | Proven in                             |
-| ------------------------------------------------------------------- | ------------------------------------- |
-| Every list query is served in order by an index (no in-memory sort) | API `indexes.test.ts` (explain plans) |
+| Behaviour                                                                                 | Proven in                             |
+| ----------------------------------------------------------------------------------------- | ------------------------------------- |
+| The placement and notice list queries are served in order by an index (no in-memory sort) | API `indexes.test.ts` (explain plans) |
