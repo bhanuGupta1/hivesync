@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { API_PATH, notificationTarget } from './swNavigation';
+import { API_PATH, openNotificationTarget } from './swNavigation';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -38,21 +38,12 @@ self.addEventListener('push', (event) => {
 // controls, which matchAll returns by default).
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = notificationTarget(
-    (event.notification.data as { url?: unknown } | null)?.url,
-    self.location.origin,
-  );
   event.waitUntil(
-    (async () => {
-      const tabs = await self.clients.matchAll({ type: 'window' });
-      const tab = tabs[0];
-      if (tab) {
-        await tab.focus();
-        await tab.navigate(target);
-      } else {
-        await self.clients.openWindow(target);
-      }
-    })(),
+    openNotificationTarget(
+      self.clients,
+      (event.notification.data as { url?: unknown } | null)?.url,
+      self.location.origin,
+    ),
   );
 });
 
