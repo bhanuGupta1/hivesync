@@ -1,4 +1,9 @@
-import type { NoticeCreate, NoticeDto, NoticeUpdate } from '@hivesync/shared';
+import {
+  MAX_NOTICES_LISTED,
+  type NoticeCreate,
+  type NoticeDto,
+  type NoticeUpdate,
+} from '@hivesync/shared';
 import type { HttpClient } from '../api/http';
 
 /**
@@ -9,8 +14,17 @@ export class NoticesApi {
   constructor(private readonly client: HttpClient) {}
 
   /** Every notice the caller may see: managers get their drafts too, beekeepers only sent ones. */
-  list() {
-    return this.client.get<NoticeDto[]>('/notices');
+  async list() {
+    const all: NoticeDto[] = [];
+    for (let after = ''; ;) {
+      const page = await this.client.get<NoticeDto[]>(
+        `/notices${after && `?after=${encodeURIComponent(after)}`}`,
+      );
+      all.push(...page);
+      const last = page.at(-1);
+      if (page.length < MAX_NOTICES_LISTED || !last) return all;
+      after = `${last.updatedAt}~${last.id}`;
+    }
   }
 
   /** One notice with its revisions, acknowledgements and history. */
