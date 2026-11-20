@@ -52,9 +52,17 @@ export const acknowledgeSchema = z.strictObject({
   revision: z.int().min(1),
 });
 
+/** Notices per page of the list; the client asks for the next page while pages come back full. */
+export const MAX_NOTICES_LISTED = 200;
+
 export const noticeListQuerySchema = z.strictObject({
   orchardId: objectIdSchema.optional(),
   state: z.enum(NOTICE_STATES).optional(),
+  /** Continue after this notice, written "updatedAt~id" from the last one of a full page. */
+  after: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z~[a-f0-9]{24}$/, 'Invalid page cursor')
+    .optional(),
 });
 export type NoticeListQuery = z.infer<typeof noticeListQuerySchema>;
 
