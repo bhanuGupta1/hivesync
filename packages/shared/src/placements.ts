@@ -62,6 +62,11 @@ export const placementListQuerySchema = z.strictObject({
   orchardId: objectIdSchema.optional(),
   blockId: objectIdSchema.optional(),
   status: z.enum(['active', 'collected', 'all']).default('all'),
+  /** Continue after this placement, written "removeBy~id" from the last one of a full page. */
+  after: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}~[A-Za-z0-9-]{1,64}$/, 'Invalid page cursor')
+    .optional(),
 });
 export type PlacementListQuery = z.infer<typeof placementListQuerySchema>;
 
