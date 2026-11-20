@@ -51,7 +51,7 @@ export class NoticeService {
     const filter: { orchardId?: string; state?: string } = {};
     if (query.orchardId) filter.orchardId = query.orchardId;
     if (query.state) filter.state = query.state;
-    return toNoticeDtos(await this.notices.list(user, filter));
+    return toNoticeDtos(await this.notices.list(user, filter, query.after));
   }
 
   async get(user: UserDoc, id: string) {
