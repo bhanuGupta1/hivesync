@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { API_PATH, notificationTarget } from './swNavigation';
+import { API_PATH, notificationTarget, openNotificationTarget } from './swNavigation';
 
 // Workbox tests the denylist against the URL's pathname plus search.
 describe('service worker navigation denylist', () => {
@@ -36,5 +36,39 @@ describe('notification target', () => {
     42,
   ])('opens Home instead of %s', (url) => {
     expect(notificationTarget(url, origin)).toBe(`${origin}/`);
+  });
+});
+
+describe('tapping a notification', () => {
+  const origin = 'https://hivesync.example';
+  const fakeClients = (
+    tabs: { focus: () => Promise<unknown>; navigate: (url: string) => Promise<unknown> }[],
+  ) => {
+    const opened: string[] = [];
+    return {
+      opened,
+      clients: {
+        matchAll: async () => tabs,
+        openWindow: async (url: string) => opened.push(url),
+      },
+    };
+  };
+
+  it('focuses an open HiveSync tab and takes it to the notice', async () => {
+    const calls: string[] = [];
+    const tab = {
+      focus: async () => calls.push('focus'),
+      navigate: async (url: string) => calls.push(`navigate ${url}`),
+    };
+    const { clients, opened } = fakeClients([tab]);
+    await openNotificationTarget(clients, '/notices/64c000000000000000000001', origin);
+    expect(calls).toEqual(['focus', `navigate ${origin}/notices/64c000000000000000000001`]);
+    expect(opened).toEqual([]);
+  });
+
+  it('opens a new window when no tab is open, and never leaves the app', async () => {
+    const { clients, opened } = fakeClients([]);
+    await openNotificationTarget(clients, 'https://evil.example/phish', origin);
+    expect(opened).toEqual([`${origin}/`]);
   });
 });
