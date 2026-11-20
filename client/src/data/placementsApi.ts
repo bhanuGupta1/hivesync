@@ -1,4 +1,4 @@
-import type { OrchardDto, PlacementDto } from '@hivesync/shared';
+import { MAX_PLACEMENTS_LISTED, type OrchardDto, type PlacementDto } from '@hivesync/shared';
 import { http, type HttpClient } from '../api/http';
 
 /** Server calls for placements and orchards. Writes always carry an Idempotency-Key. */
@@ -6,8 +6,17 @@ export class PlacementsApi {
   constructor(private readonly client: HttpClient = http) {}
 
   /** Every placement the caller may see (active and collected; removed ones are excluded). */
-  list() {
-    return this.client.get<PlacementDto[]>('/placements?status=all');
+  async list() {
+    const all: PlacementDto[] = [];
+    for (let after = ''; ;) {
+      const page = await this.client.get<PlacementDto[]>(
+        `/placements?status=all${after && `&after=${encodeURIComponent(after)}`}`,
+      );
+      all.push(...page);
+      const last = page.at(-1);
+      if (page.length < MAX_PLACEMENTS_LISTED || !last) return all;
+      after = `${last.removeBy}~${last.id}`;
+    }
   }
 
   /** Orchards and blocks in the caller's scope. */
