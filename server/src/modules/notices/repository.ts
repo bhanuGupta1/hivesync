@@ -1,9 +1,8 @@
+import { MAX_NOTICES_LISTED } from '@hivesync/shared';
 import { Types, type ClientSession } from 'mongoose';
 import type { UserDoc } from '../users/model.js';
 import type { NoticeRecord } from './dto.js';
 import { NoticeModel, type NoticeDoc } from './model.js';
-
-export const MAX_NOTICES_LISTED = 200;
 
 /** MongoDB access for spray notices, always scoped to the caller's business. */
 export class NoticeRepository {
@@ -14,9 +13,20 @@ export class NoticeRepository {
       : { recipientBusinessId: user.businessId, state: { $in: ['published', 'cancelled'] } };
   }
 
-  list(user: UserDoc, filter: { orchardId?: string; state?: string }) {
+  list(user: UserDoc, filter: { orchardId?: string; state?: string }, after?: string) {
     // $and, not a merge: a filter may only narrow the caller's scope, never replace part of it.
     const scoped: Record<string, unknown>[] = [this.readScope(user), filter];
+    if (after) {
+      // Keyset paging on the list order (newest updatedAt, then _id), so pages never skip or repeat.
+      const [at, id] = after.split('~');
+      const updatedAt = new Date(at!);
+      scoped.push({
+        $or: [
+          { updatedAt: { $lt: updatedAt } },
+          { updatedAt, _id: { $lt: new Types.ObjectId(id) } },
+        ],
+      });
+    }
     return NoticeModel.find({ $and: scoped })
       .sort({ updatedAt: -1, _id: -1 })
       .limit(MAX_NOTICES_LISTED)
