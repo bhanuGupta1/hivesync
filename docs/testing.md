@@ -4,7 +4,7 @@
 | ------------------------------------------------- | ------------------------------- | ------------------ | ------------------------------------- |
 | Shared schemas                                    | `packages/shared/src/*.test.ts` | `npm test`         | 18                                    |
 | API (Supertest, in-memory MongoDB replica set)    | `server/test`                   | `npm test`         | 98                                    |
-| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 89                                    |
+| Client (React Testing Library, `fake-indexeddb`)  | `client/src/**/*.test.ts(x)`    | `npm test`         | 90                                    |
 | Browser end-to-end (Playwright, production build) | `e2e/tests`                     | `npm run test:e2e` | 3                                     |
 | Postman / Newman (from outside the app)           | `postman/`                      | see README         | 79 requests (81 runs), 198 assertions |
 
