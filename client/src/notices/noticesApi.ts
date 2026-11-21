@@ -15,16 +15,26 @@ export class NoticesApi {
 
   /** Every notice the caller may see: managers get their drafts too, beekeepers only sent ones. */
   async list() {
-    const all: NoticeDto[] = [];
-    for (let after = ''; ;) {
+    const byId = new Map<string, NoticeDto>();
+    let pages = 0;
+    for (let after = ''; ; pages++) {
       const page = await this.client.get<NoticeDto[]>(
         `/notices${after && `?after=${encodeURIComponent(after)}`}`,
       );
-      all.push(...page);
+      for (const n of page) byId.set(n.id, n);
       const last = page.at(-1);
-      if (page.length < MAX_NOTICES_LISTED || !last) return all;
+      if (page.length < MAX_NOTICES_LISTED || !last) break;
       after = `${last.updatedAt}~${last.id}`;
     }
+    // A notice changed while later pages were read moves to the front, behind the cursor; one more
+    // read of the first page picks it up.
+    if (pages > 0) {
+      for (const n of await this.client.get<NoticeDto[]>('/notices')) {
+        const seen = byId.get(n.id);
+        if (!seen || n.version >= seen.version) byId.set(n.id, n);
+      }
+    }
+    return [...byId.values()];
   }
 
   /** One notice with its revisions, acknowledgements and history. */
