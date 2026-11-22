@@ -75,6 +75,25 @@ describe('NoticeStore', () => {
     expect((await store.saved())!.notices.map((n) => n.id)).toEqual([draft.id, sent.id]);
   });
 
+  it('shares one download when refresh is asked for again while one is running', async () => {
+    let calls = 0;
+    let answer: (list: NoticeDto[]) => void = () => {};
+    const api = {
+      list: () => {
+        calls += 1;
+        return new Promise<NoticeDto[]>((resolve) => (answer = resolve));
+      },
+    } as unknown as NoticesApi;
+    const store = new NoticeStore(db, api);
+
+    const first = store.refresh();
+    const second = store.refresh();
+    answer([sent]);
+    await Promise.all([first, second]);
+
+    expect(calls).toBe(1);
+  });
+
   it('takes a newer server copy over the saved one', async () => {
     const revised = { ...sent, currentRevision: 2, version: 3 } as NoticeDto;
     const api = { list: async () => [revised] } as unknown as NoticesApi;
