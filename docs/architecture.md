@@ -107,14 +107,16 @@ Helmet with a CSP that allows Google Identity Services (`script-src` and `frame-
 
 ## Design patterns
 
-| Pattern                 | Where                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| Repository              | `server/src/modules/*/repository.ts`; `client/src/data/placementStore.ts`        |
-| Command                 | `client/src/data/commands.ts` queued placement mutations                         |
-| Observer                | `server/src/modules/notifications/handlers.ts` (handler registry per event type) |
-| Chain of Responsibility | Express middleware: origin → session → CSRF → role → validation                  |
-| State                   | `server/src/modules/notices/state.ts` (one behaviour object per notice state)    |
-| Adapter                 | `server/src/modules/push/sender.ts` (`WebPushSender`, `MemoryPushSender`)        |
+| Pattern                 | Where                                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Repository              | `server/src/modules/*/repository.ts`; `client/src/data/PlacementStore.ts` (IndexedDB)                      |
+| Command                 | `client/src/data/placementCommands.ts`: queued placement changes replayed by `SyncEngine`                  |
+| Observer                | `server/src/modules/notifications/handlers.ts` (handler registry per event type)                           |
+| Chain of Responsibility | Express middleware: origin → session → CSRF → role → validation                                            |
+| State                   | `server/src/modules/notices/state.ts` (one behaviour object per notice state)                              |
+| Adapter                 | `server/src/modules/push/sender.ts` (`WebPushSender`, `MemoryPushSender`)                                  |
+| Strategy                | `server/src/modules/notices/publishPolicy.ts` (`PublishPolicy`, `MinimumLeadTimePolicy`: the 24-hour rule) |
+| Dependency injection    | `server/src/container.ts` (`createServices`); `AppContext` for config, clock, tokens, push                 |
 
 ## Client
 
