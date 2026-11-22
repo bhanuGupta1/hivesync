@@ -969,3 +969,92 @@
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "const n = pm.response.json();",
+                  "pm.collectionVariables.set('noticeVersion', n.version);",
+                  "pm.test('Published as revision 1', () => { pm.expect(n.state).to.eql('published'); pm.expect(n.currentRevision).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revise: change the product (revision 2)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{noticeVersion}},\n  \"product\": \"Sivanto Prime\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.collectionVariables.set('noticeVersion', n.version);",
+                  "pm.test('Now revision 2; revision 1 kept in history', () => { pm.expect(n.currentRevision).to.eql(2); pm.expect(n.revisions.length).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Too-late notice is refused (24-hour rule)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{lateNoticeId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{lateNoticeId}}", "publish"]
+            },
+            "description": "Publishing needs at least 24 hours before the spray starts; the message tells the manager to cancel and phone instead.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{lateVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
