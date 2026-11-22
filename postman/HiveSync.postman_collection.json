@@ -2927,6 +2927,96 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plain HTTP endpoints are refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/push/subscriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "subscriptions"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"http://fcm.googleapis.com/fcm/send/x\",\n  \"keys\": {\n    \"p256dh\": \"test-p256dh-key\",\n    \"auth\": \"test-auth\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Sam (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sam@pukehina.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
               }
             }
           ]
