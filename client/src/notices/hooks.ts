@@ -52,3 +52,57 @@ export function useNoticeRefresh() {
     };
     window.addEventListener('online', onReturn);
     window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      active = false;
+      window.removeEventListener('online', onReturn);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [notices]);
+  return { offline, error };
+}
+
+/**
+ * Runs one notice change on the server (publish, cancel, acknowledge…) with a busy flag and a
+ * message for the screen when it fails. A version conflict re-downloads the list, so the person
+ * sees what changed before trying again.
+ */
+export function useNoticeAction() {
+  const { notices } = useData();
+  const { ensureConfirmed } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(
+    async (change: () => Promise<NoticeDto | void>, deletedId?: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await ensureConfirmed();
+        await notices.apply(change, deletedId);
+        return true;
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.code === 'version_conflict') {
+          void notices.refresh().catch(() => {});
+        }
+        setError(noticeErrorMessage(err));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [notices, ensureConfirmed],
+  );
+  return { busy, error, run, api: notices.api };
+}
+
+/** A short message for a notice change or download that failed. */
+export function noticeErrorMessage(err: unknown): string {
+  if (err instanceof NetworkError) {
+    return 'No signal. Spray notices can only be changed with a connection, so nothing was sent.';
+  }
+  if (err instanceof ApiRequestError) return err.message;
+  console.error(err);
+  return 'Something went wrong. Please try again.';
+}
