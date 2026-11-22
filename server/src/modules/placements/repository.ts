@@ -27,6 +27,7 @@ export class PlacementRepository {
     if (query.blockId) wanted.blockId = query.blockId;
     if (query.status === 'active') wanted.collectedOn = null;
     if (query.status === 'collected') wanted.collectedOn = { $ne: null };
+    if (query.changedSince) wanted.updatedAt = { $gte: new Date(query.changedSince) };
     if (query.after) {
       // Keyset paging on the list order (removeBy, then _id), so pages never skip or repeat.
       const [removeBy, id] = query.after.split('~');
