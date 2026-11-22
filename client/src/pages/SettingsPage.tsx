@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ApiRequestError, NetworkError } from '../api/http';
 import { useAuth, useUser } from '../auth/AuthContext';
 import { useData, useSyncSummary } from '../data/DataProvider';
+import { disablePush } from '../push/push';
+import { NotificationsSetting } from '../push/NotificationsSetting';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SignOutIcon, WarningIcon } from '../ui/icons';
 import '../placements/placements.css';
@@ -9,7 +11,7 @@ import '../placements/placements.css';
 /** The signed-in account and sign-out (which also clears this user's data from the device). */
 export function SettingsPage() {
   const user = useUser();
-  const { signOut } = useAuth();
+  const { signOut, client } = useAuth();
   const { erase } = useData();
   const { pending, conflicts, failed } = useSyncSummary();
   const unsynced = pending + conflicts + failed;
@@ -21,6 +23,9 @@ export function SettingsPage() {
     setBusy(true);
     setError(null);
     try {
+      // Stop this device's notifications while the session can still tell the server. The browser
+      // side goes even without signal, and the server forgets an endpoint the first time it fails.
+      await disablePush(client).catch(() => {});
       // Saved data is only erased after the server has ended the session.
       await signOut(erase);
     } catch (err) {
@@ -47,6 +52,7 @@ export function SettingsPage() {
           {user.role === 'beekeeper' ? 'Beekeeper' : 'Orchard manager'}, {user.businessName}
         </p>
       </section>
+      <NotificationsSetting />
       {error && (
         <p className="alert alert-danger" role="alert">
           <WarningIcon /> {error}
