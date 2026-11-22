@@ -23,10 +23,15 @@ export interface AuthValue {
   state: AuthState;
   /** The auth endpoints on the same HTTP client as the rest of the app. */
   api: AuthApi;
+  /** The HTTP client holding this session's CSRF token; every API call must go through it. */
+  client: HttpClient;
   /** Called by the sign-in page once the server has created a session. */
   acceptSession(session: SessionDto): void;
-  /** Ends the session on the server and forgets this user on this device. */
-  signOut(): Promise<void>;
+  /**
+   * Ends the session on the server and forgets this user on this device. `cleanup` runs only after
+   * the server confirmed it (e.g. erasing saved data), so a failed sign-out never loses anything.
+   */
+  signOut(cleanup?: () => Promise<void>): Promise<void>;
   /** Records that the user finished first-run onboarding. */
   completeOnboarding(): Promise<void>;
   /** Re-checks the session with the server, e.g. when the connection comes back. */
@@ -39,6 +44,9 @@ export interface AuthValue {
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
+
+/** Tabs of this app tell each other about sign-out on this channel. */
+const AUTH_CHANNEL = 'hivesync-auth';
 
 /**
  * Owns who is signed in. The session token is an HttpOnly cookie the page cannot read; this only
@@ -66,6 +74,8 @@ export function AuthProvider({
   // While sign-out runs, session checks wait: their answers would describe the session being ended.
   const signingOut = useRef(false);
   const stateRef = useRef(state);
+  // A channel never receives its own messages, so this tab posts on the same one it listens on.
+  const channel = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -131,6 +141,11 @@ export function AuthProvider({
 
   useEffect(() => {
     void refresh();
+    // Another tab signed out: this tab's session is gone too, so check it (shows sign-in).
+    const tabs =
+      typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(AUTH_CHANNEL) : null;
+    if (tabs) tabs.onmessage = () => void refresh();
+    channel.current = tabs;
     // The connection can come back without an 'online' event (the server was down, not the
     // network), so also re-check whenever the app comes back to the foreground.
     const onReturn = () => {
@@ -140,6 +155,8 @@ export function AuthProvider({
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
     return () => {
+      tabs?.close();
+      if (channel.current === tabs) channel.current = null;
       window.removeEventListener('online', onReturn);
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
@@ -151,24 +168,30 @@ export function AuthProvider({
     if (current.status === 'signedIn' && !current.confirmed) await refresh();
   }, [refresh]);
 
-  const signOut = useCallback(async () => {
-    // Opened offline from the cache: get a CSRF token first, or the server will refuse the logout.
-    await ensureConfirmed();
-    // Anything already in flight belongs to the session being ended.
-    startGeneration();
-    const startedIn = generation.current;
-    signingOut.current = true;
-    try {
-      await api.signOut();
-    } catch (err) {
-      // An expired session is already signed out; anything else is reported to the caller.
-      if (!(err instanceof ApiRequestError && err.status === 401)) throw err;
-    } finally {
-      signingOut.current = false;
-    }
-    // A sign-in accepted while this was running is a newer session: leave it alone.
-    if (generation.current === startedIn) forget();
-  }, [api, ensureConfirmed, forget]);
+  const signOut = useCallback(
+    async (cleanup?: () => Promise<void>) => {
+      // Opened offline from the cache: get a CSRF token first, or the server will refuse the logout.
+      await ensureConfirmed();
+      // Anything already in flight belongs to the session being ended.
+      startGeneration();
+      const startedIn = generation.current;
+      signingOut.current = true;
+      try {
+        await api.signOut();
+      } catch (err) {
+        // An expired session is already signed out; anything else is reported to the caller.
+        if (!(err instanceof ApiRequestError && err.status === 401)) throw err;
+      } finally {
+        signingOut.current = false;
+      }
+      // A sign-in accepted while this was running is a newer session: leave it alone.
+      if (generation.current !== startedIn) return;
+      await cleanup?.();
+      forget();
+      channel.current?.postMessage('signedOut');
+    },
+    [api, ensureConfirmed, forget],
+  );
 
   const completeOnboarding = useCallback(async () => {
     // A session check that started earlier would carry the not-yet-onboarded profile.
@@ -183,8 +206,17 @@ export function AuthProvider({
   }, [api]);
 
   const value = useMemo(
-    () => ({ state, api, acceptSession, signOut, completeOnboarding, refresh, ensureConfirmed }),
-    [state, api, acceptSession, signOut, completeOnboarding, refresh, ensureConfirmed],
+    () => ({
+      state,
+      api,
+      client,
+      acceptSession,
+      signOut,
+      completeOnboarding,
+      refresh,
+      ensureConfirmed,
+    }),
+    [state, api, client, acceptSession, signOut, completeOnboarding, refresh, ensureConfirmed],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

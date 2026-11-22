@@ -1,43 +1,66 @@
+import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import type { SyncCounts } from '../data/PlacementStore';
+import type { SyncStatus } from '../data/SyncEngine';
 import { CloudCheckIcon, CloudClockIcon, WarningIcon } from '../ui/icons';
 import { useOnline } from './useOnline';
 
-export interface SyncSummary {
-  /** Changes saved on this phone and not yet accepted by the server. */
-  pending: number;
-  /** Changes paused because someone else changed the same record. */
-  conflicts: number;
-}
+export type SyncSummary = SyncCounts & { status: SyncStatus };
+
+const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
 
 /**
  * The always-visible strip under the header. Offline is shown calmly, as normal, using the exact
- * sync words from DESIGN.md.
+ * sync words from DESIGN.md; anything needing a decision links straight to it.
  */
-export function SyncBar({ summary = { pending: 0, conflicts: 0 } }: { summary?: SyncSummary }) {
+export function SyncBar({
+  summary = { pending: 0, conflicts: 0, failed: 0, status: 'idle' },
+  onSyncNow,
+}: {
+  summary?: SyncSummary;
+  onSyncNow?: () => void;
+}) {
   const online = useOnline();
   const { state, refresh } = useAuth();
   const unconfirmed = state.status === 'signedIn' && !state.confirmed;
-  const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
+  const { pending, conflicts, failed, status } = summary;
 
   let tone: 'ok' | 'warn' | 'danger' = 'ok';
   let icon = <CloudCheckIcon />;
   let text = 'Everything synced';
+  let action: 'review' | 'sync' | 'reconnect' | null = null;
 
-  if (summary.conflicts > 0) {
+  if (conflicts > 0 || failed > 0) {
     tone = 'danger';
     icon = <WarningIcon />;
-    text = `${summary.conflicts === 1 ? '1 change needs' : `${summary.conflicts} changes need`} your decision`;
-  } else if (!online || unconfirmed) {
+    const parts = [];
+    if (conflicts > 0) {
+      parts.push(
+        `${conflicts === 1 ? '1 change needs' : `${conflicts} changes need`} your decision`,
+      );
+    }
+    if (failed > 0)
+      parts.push(`${failed === 1 ? '1 change' : `${failed} changes`} couldn't be saved`);
+    text = parts.join(' · ');
+    action = 'review';
+  } else if (!online || unconfirmed || status === 'offline') {
     tone = 'warn';
     icon = <CloudClockIcon />;
     text =
-      summary.pending > 0
-        ? `Offline · ${changes(summary.pending)} saved on this phone`
+      pending > 0
+        ? `Offline · ${changes(pending)} saved on this phone`
         : 'Offline · showing what was saved on this phone';
-  } else if (summary.pending > 0) {
+    if (online && unconfirmed) action = 'reconnect';
+    else if (online) action = 'sync';
+  } else if (status === 'syncing' && pending > 0) {
     tone = 'warn';
     icon = <CloudClockIcon />;
-    text = `Syncing ${changes(summary.pending)}…`;
+    text = `Syncing ${changes(pending)}…`;
+  } else if (pending > 0) {
+    tone = 'warn';
+    icon = <CloudClockIcon />;
+    text = `${changes(pending)} saved on this phone`;
+    action = 'sync';
   }
 
   return (
@@ -46,7 +69,17 @@ export function SyncBar({ summary = { pending: 0, conflicts: 0 } }: { summary?: 
         {icon}
         <span>{text}</span>
       </p>
-      {online && unconfirmed && (
+      {action === 'review' && (
+        <Link className="btn btn-quiet syncbar-action" to="/hives">
+          Review
+        </Link>
+      )}
+      {action === 'sync' && onSyncNow && (
+        <button className="btn btn-quiet syncbar-action" type="button" onClick={onSyncNow}>
+          Sync now
+        </button>
+      )}
+      {action === 'reconnect' && (
         // Opened from the cached profile and the server may be back: let the user check now.
         <button
           className="btn btn-quiet syncbar-action"
