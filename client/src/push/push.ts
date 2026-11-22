@@ -38,12 +38,13 @@ export async function enablePush(client: HttpClient): Promise<PushState> {
   const { publicKey } = await client.get<{ publicKey: string | null }>('/push/public-key');
   if (!publicKey) throw new Error('Notifications are not set up on this HiveSync server.');
   const registration = await navigator.serviceWorker.ready;
-  const subscription =
-    (await registration.pushManager.getSubscription()) ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: keyBytes(publicKey),
-    }));
+  // A subscription left on this phone by an earlier user is tied to their account on the server,
+  // so always start a fresh one; the server drops the old endpoint the first time it fails.
+  await (await registration.pushManager.getSubscription())?.unsubscribe();
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: keyBytes(publicKey),
+  });
   const { endpoint, keys } = subscription.toJSON();
   await client.post('/push/subscriptions', { body: { endpoint, keys } });
   return 'on';
