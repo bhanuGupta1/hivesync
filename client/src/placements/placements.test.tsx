@@ -61,3 +61,65 @@ const json = (status: number, body?: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   });
 
+/** The API as seen by Aroha; `online` switches every request between answering and failing. */
+function fakeApi() {
+  const state = {
+    online: true,
+    writes: [] as { method: string; path: string; key: string | null }[],
+  };
+  const fetchImpl = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
+    if (!state.online) throw new TypeError('Failed to fetch');
+    const method = init.method ?? 'GET';
+    const path = String(url).replace('/api', '');
+    if (method === 'GET' && path === '/auth/me')
+      return json(200, { user: aroha, csrfToken: 'c' } satisfies SessionDto);
+    if (method === 'GET' && path.startsWith('/placements')) return json(200, [k1]);
+    if (method === 'GET' && path === '/orchards') return json(200, orchards);
+    const key = (init.headers as Record<string, string>)['Idempotency-Key'] ?? null;
+    state.writes.push({ method, path, key });
+    if (method === 'PUT') {
+      const body = JSON.parse(String(init.body));
+      return json(201, {
+        ...k1,
+        ...body,
+        id: path.split('/').pop(),
+        version: 1,
+        hiveCount: body.hiveCount,
+      });
+    }
+    return json(404, { error: { code: 'not_found', message: 'Not found' } });
+  });
+  return { client: new HttpClient('/api', fetchImpl as typeof fetch), state };
+}
+
+function renderAt(client: HttpClient, path: string) {
+  return render(
+    <AuthProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+}
+
+let online = true;
+beforeEach(async () => {
+  await deleteLocalDb(aroha.id);
+  online = true;
+  vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+});
+afterEach(() => {
+  online = true;
+});
+
+describe('Hives', () => {
+  it('lists placements from the server with their block, orchard and hive count', async () => {
+    const { client } = fakeApi();
+    renderAt(client, '/hives');
+    const card = await screen.findByRole('link', { name: /K1 · Number 3 Road/ });
+    expect(within(card).getByText('Synced')).toBeInTheDocument();
+    expect(card).toHaveTextContent('12 hives');
+  });
+
+  it('saves a placement made offline on the phone, then sends it once back online', async () => {
+    const user = userEvent.setup();
