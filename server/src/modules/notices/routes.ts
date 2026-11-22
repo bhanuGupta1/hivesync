@@ -32,12 +32,18 @@ export function noticeRoutes(notices: NoticeService, clock: Clock) {
   });
 
   router.post('/', managerOnly, async (req, res) => {
-    res.status(201).json(await notices.create(currentUser(req), parse(noticeCreateSchema, req.body), clock.now()));
+    res
+      .status(201)
+      .json(
+        await notices.create(currentUser(req), parse(noticeCreateSchema, req.body), clock.now()),
+      );
   });
 
   router.patch('/:id', managerOnly, async (req, res) => {
     const { id } = parse(idParams, req.params);
-    res.json(await notices.update(currentUser(req), id, parse(noticeUpdateSchema, req.body), clock.now()));
+    res.json(
+      await notices.update(currentUser(req), id, parse(noticeUpdateSchema, req.body), clock.now()),
+    );
   });
 
   router.post('/:id/publish', managerOnly, async (req, res) => {
