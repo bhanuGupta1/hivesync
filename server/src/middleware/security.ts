@@ -54,7 +54,9 @@ export function requireCsrf(tokens: TokenService): RequestHandler {
   return (req, _res, next) => {
     if (SAFE_METHODS.has(req.method)) return next();
     if (!req.auth || !tokens.csrfTokenMatches(req.auth.sessionId, req.get('x-csrf-token'))) {
-      return next(new HttpError(403, 'csrf_failed', 'Security check failed. Refresh the page and try again.'));
+      return next(
+        new HttpError(403, 'csrf_failed', 'Security check failed. Refresh the page and try again.'),
+      );
     }
     next();
   };
