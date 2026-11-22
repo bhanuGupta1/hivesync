@@ -1,11 +1,16 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './app/AppShell';
 import { useAuth } from './auth/AuthContext';
+import { DataProvider } from './data/DataProvider';
 import { SignInPage } from './auth/SignInPage';
 import { EmptyState } from './pages/EmptyState';
 import { HomePage } from './pages/HomePage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { HivesPage } from './placements/HivesPage';
+import { OrchardsPage } from './placements/OrchardsPage';
+import { PlacementDetailPage } from './placements/PlacementDetailPage';
+import { PlacementFormPage } from './placements/PlacementFormPage';
 
 /** Decides what the person sees: sign-in, first-run onboarding, or the app for their role. */
 export function AppRoutes() {
@@ -24,26 +29,23 @@ export function AppRoutes() {
   const beekeeper = state.user.role === 'beekeeper';
   return (
     <Routes>
-      <Route element={<AppShell />}>
+      <Route
+        element={
+          <DataProvider key={state.user.id}>
+            <AppShell />
+          </DataProvider>
+        }
+      >
         <Route index element={<HomePage />} />
         {beekeeper ? (
-          <Route
-            path="hives"
-            element={
-              <EmptyState title="No placements yet">
-                Your hive placements will appear here.
-              </EmptyState>
-            }
-          />
+          <Route path="hives">
+            <Route index element={<HivesPage />} />
+            <Route path="new" element={<PlacementFormPage />} />
+            <Route path=":id" element={<PlacementDetailPage />} />
+            <Route path=":id/edit" element={<PlacementFormPage />} />
+          </Route>
         ) : (
-          <Route
-            path="orchards"
-            element={
-              <EmptyState title="No orchards yet">
-                Your orchards and the hives on them will appear here.
-              </EmptyState>
-            }
-          />
+          <Route path="orchards" element={<OrchardsPage />} />
         )}
         <Route
           path="notices"
