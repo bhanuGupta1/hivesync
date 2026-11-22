@@ -1,0 +1,72 @@
+import type { NoticeDto } from '@hivesync/shared';
+import { ApiRequestError, NetworkError } from '../api/http';
+import type { LocalDb } from '../data/localDb';
+import type { NoticesApi } from './noticesApi';
+
+export interface NoticeSnapshot {
+  notices: NoticeDto[];
+  /** When this list was downloaded; shown as "last checked" when it may be out of date. */
+  fetchedAt: string;
+}
+
+/**
+ * Spray notices for the screens: the server is the source of truth, and the last list downloaded
+ * is kept on the device so notices stay readable without signal. Every successful change replaces
+ * that notice in the saved list, so the screen shows the server's answer straight away.
+ */
+export class NoticeStore {
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    private readonly db: LocalDb,
+    readonly api: NoticesApi,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  /** Calls `listener` after the saved list changes; returns the unsubscribe function. */
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** The last list downloaded, or null if this device has never had one. */
+  async saved(): Promise<NoticeSnapshot | null> {
+    return ((await this.db.get('meta', 'notices')) as NoticeSnapshot | undefined) ?? null;
+  }
+
+  /**
+   * Downloads the current list. Returns false (keeping the saved list) when there's no
+   * connection; other errors are thrown for the screen to show.
+   */
+  async refresh(): Promise<boolean> {
+    try {
+      const notices = await this.api.list();
+      await this.save({ notices, fetchedAt: this.now().toISOString() });
+      return true;
+    } catch (err) {
+      if (err instanceof NetworkError) return false;
+      if (err instanceof ApiRequestError && err.status >= 500) return false;
+      throw err;
+    }
+  }
+
+  /** Runs a change on the server and stores the notice it returns (or drops it when deleted). */
+  async apply(
+    change: () => Promise<NoticeDto | void>,
+    deletedId?: string,
+  ): Promise<NoticeDto | void> {
+    const result = await change();
+    const snapshot = (await this.saved()) ?? { notices: [], fetchedAt: this.now().toISOString() };
+    let notices = snapshot.notices.filter((n) => n.id !== (result ? result.id : deletedId));
+    if (result) notices = [result, ...notices];
+    await this.save({ ...snapshot, notices });
+    return result;
+  }
+
+  private async save(snapshot: NoticeSnapshot) {
+    await this.db.put('meta', snapshot, 'notices');
+    for (const listener of this.listeners) listener();
+  }
+}
