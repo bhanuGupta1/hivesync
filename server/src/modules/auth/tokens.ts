@@ -17,7 +17,10 @@ function safeEqual(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function createTokenService(secrets: { sessionSecret: string; csrfSecret: string }, clock: Clock) {
+export function createTokenService(
+  secrets: { sessionSecret: string; csrfSecret: string },
+  clock: Clock,
+) {
   const sessionKey = new TextEncoder().encode(secrets.sessionSecret);
 
   return {
@@ -55,7 +58,10 @@ export function createTokenService(secrets: { sessionSecret: string; csrfSecret:
     },
 
     csrfTokenMatches(sessionId: string, provided: string | undefined) {
-      return typeof provided === 'string' && safeEqual(provided, hmac(secrets.csrfSecret, `csrf:${sessionId}`));
+      return (
+        typeof provided === 'string' &&
+        safeEqual(provided, hmac(secrets.csrfSecret, `csrf:${sessionId}`))
+      );
     },
 
     /** A random nonce plus the signed cookie value that carries it to the Google sign-in request. */
@@ -70,7 +76,8 @@ export function createTokenService(secrets: { sessionSecret: string; csrfSecret:
       if (!cookie) return null;
       const [nonce, expires, signature] = cookie.split('.');
       if (!nonce || !expires || !signature) return null;
-      if (!safeEqual(signature, hmac(secrets.sessionSecret, `login:${nonce}.${expires}`))) return null;
+      if (!safeEqual(signature, hmac(secrets.sessionSecret, `login:${nonce}.${expires}`)))
+        return null;
       if (Number(expires) * 1000 < clock.now().getTime()) return null;
       return nonce;
     },
