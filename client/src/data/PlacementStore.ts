@@ -69,3 +69,74 @@ export class PlacementStore {
     }
     return views.sort((a, b) => a.removeBy.localeCompare(b.removeBy) || a.id.localeCompare(b.id));
   }
+
+  /** One placement as this person should see it, or null if it isn't there (or was removed here). */
+  async get(id: string): Promise<LocalPlacement | null> {
+    const [server, commands] = await Promise.all([
+      this.db.get('placements', id),
+      this.db.getAllFromIndex('commands', 'byPlacement', id),
+    ]);
+    return applyCommands(server, sortBySeq(commands));
+  }
+
+  /** The version of the server's confirmed copy, or null if the server hasn't confirmed it. */
+  async confirmedVersion(id: string): Promise<number | null> {
+    return (await this.db.get('placements', id))?.version ?? null;
+  }
+
+  /** All unsent commands, in the order they were made. */
+  queue(): Promise<PlacementCommand[]> {
+    return this.db.getAll('commands');
+  }
+
+  /** How many changes are waiting, paused or refused. */
+  async counts(): Promise<SyncCounts> {
+    const commands = await this.queue();
+    return {
+      pending: commands.filter((c) => c.state === 'queued' || c.state === 'sent').length,
+      conflicts: commands.filter((c) => c.state === 'conflict').length,
+      failed: commands.filter((c) => c.state === 'failed').length,
+    };
+  }
+
+  /** Orchards and blocks from the last refresh, for forms and names while offline. */
+  async orchards(): Promise<OrchardSnapshot | null> {
+    return ((await this.db.get('meta', 'orchards')) as OrchardSnapshot | undefined) ?? null;
+  }
+
+  /** When the placement list was last refreshed from the server. */
+  async syncedAt(): Promise<string | null> {
+    return ((await this.db.get('meta', 'placementsSyncedAt')) as string | undefined) ?? null;
+  }
+
+  /** Saves a new placement on this device; it syncs when there's a connection. Returns its id. */
+  async create(input: PlacementCreate): Promise<string> {
+    const parsed = placementCreateSchema.safeParse(input);
+    if (!parsed.success) throw new PlacementInputError(problemsFrom(parsed.error.issues));
+    const id = this.newId();
+    await this.add({ type: 'create', placementId: id, payload: parsed.data });
+    return id;
+  }
+
+  /** Saves changes to a placement on this device. */
+  async update(id: string, changes: Omit<PlacementUpdate, 'baseVersion'>) {
+    const parsed = updateChangesSchema.safeParse(changes);
+    if (!parsed.success) throw new PlacementInputError(problemsFrom(parsed.error.issues));
+    const current = await this.get(id);
+    if (!current)
+      throw new PlacementInputError([{ path: 'id', message: 'This placement is no longer here' }]);
+    const merged = { ...current, ...withoutUndefined(parsed.data) };
+    const problems = placementDateProblems(merged);
+    if (problems.length > 0) throw new PlacementInputError(problems);
+    await this.add({ type: 'update', placementId: id, payload: parsed.data });
+  }
+
+  /** Records that the hives were collected on `date` (kept in history, unlike a removal). */
+  recordCollection(id: string, date: string) {
+    return this.update(id, { collectedOn: date });
+  }
+
+  /** Removes a placement entered by mistake. */
+  async remove(id: string) {
+    if (!(await this.get(id))) return;
+    await this.add({ type: 'delete', placementId: id, payload: {} });
