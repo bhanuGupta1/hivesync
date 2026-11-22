@@ -1,3 +1,4 @@
+import { MAX_PLACEMENTS_LISTED } from '@hivesync/shared';
 import type { OrchardDto, PlacementDto } from '@hivesync/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiRequestError, NetworkError } from '../api/http';
@@ -290,6 +291,22 @@ describe('SyncEngine', () => {
     server.records.delete(a);
     await engine.sync();
     expect(await store.list()).toHaveLength(0);
+  });
+
+  it('drops a removed placement even when the full list is longer than one page', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await engine.sync();
+    const [confirmed] = await store.list();
+    const others = Array.from({ length: MAX_PLACEMENTS_LISTED }, (_, i) => ({
+      ...confirmed!,
+      id: `other-${i}`,
+    }));
+    server.records.delete(a);
+    await store.replaceServerCopies(others as never, []);
+    const ids = (await store.list()).map((p) => p.id);
+    expect(ids).not.toContain(a);
+    expect(ids).toHaveLength(MAX_PLACEMENTS_LISTED);
   });
 
   it('keeps a removal that hit a conflict on screen, and keeping the server version undoes it', async () => {
