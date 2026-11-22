@@ -25,6 +25,13 @@ function Icon({ size = 24, children, ...rest }: IconProps & { children: React.Re
   );
 }
 
+/** Tick: an acknowledged spray notice. */
+export const CheckIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+
 /** Honeycomb hexagon: the logo mark and empty states. */
 export const HexagonIcon = (p: IconProps) => (
   <Icon {...p}>
