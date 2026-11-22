@@ -33,7 +33,10 @@ export function placementRoutes(placements: PlacementService, clock: Clock) {
     const { id } = parse(idParams, req.params);
     const key = requireIdempotencyKey(req.get('idempotency-key'));
     const input = parse(placementCreateSchema, req.body);
-    const result = await placements.create(currentUser(req), id, input, { key, print: fingerprint('PUT', `/placements/${id}`, input) });
+    const result = await placements.create(currentUser(req), id, input, {
+      key,
+      print: fingerprint('PUT', `/placements/${id}`, input),
+    });
     res.status(result.status).set('Idempotent-Replayed', String(result.replayed)).json(result.body);
   });
 
@@ -41,7 +44,10 @@ export function placementRoutes(placements: PlacementService, clock: Clock) {
     const { id } = parse(idParams, req.params);
     const key = requireIdempotencyKey(req.get('idempotency-key'));
     const input = parse(placementUpdateSchema, req.body);
-    const result = await placements.update(currentUser(req), id, input, { key, print: fingerprint('PATCH', `/placements/${id}`, input) });
+    const result = await placements.update(currentUser(req), id, input, {
+      key,
+      print: fingerprint('PATCH', `/placements/${id}`, input),
+    });
     res.status(result.status).set('Idempotent-Replayed', String(result.replayed)).json(result.body);
   });
 
