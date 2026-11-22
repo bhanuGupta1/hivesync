@@ -45,7 +45,7 @@ export const handlers: { [K in EventType]: Handler<K> } = {
     message: {
       title: 'Hives placed',
       body: `${p.hiveCount} hives were placed on one of your blocks.`,
-      url: '/placements',
+      url: '/orchards',
       tag: `placement-${p.placementId}`,
     },
   }),
@@ -54,7 +54,7 @@ export const handlers: { [K in EventType]: Handler<K> } = {
     message: {
       title: 'Hives collected',
       body: `${p.hiveCount} hives were collected from one of your blocks.`,
-      url: '/placements',
+      url: '/orchards',
       tag: `placement-${p.placementId}`,
     },
   }),
