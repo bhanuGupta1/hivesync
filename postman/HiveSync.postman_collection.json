@@ -1941,3 +1941,91 @@
             "url": {
               "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
               "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "Valid session and CSRF token, but the browser says the page is on another site.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{arohaVersion}},\n  \"hiveCount\": 99\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NoSQL injection in the query string is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements?orchardId[$ne]=x",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"],
+              "query": [
+                {
+                  "key": "orchardId[$ne]",
+                  "value": "x"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refused', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner fields cannot be set by the client",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
