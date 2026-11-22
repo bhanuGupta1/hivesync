@@ -40,7 +40,10 @@ export function PlacementFormPage() {
   return <PlacementForm key={id ?? 'new'} existing={existing ?? null} />;
 }
 
-function PlacementForm({ existing }: { existing: LocalPlacement | null }) {
+function PlacementForm({ existing: opened }: { existing: LocalPlacement | null }) {
+  // Edits are compared with the record as it was when the form opened. A refresh landing while it
+  // is open must not turn someone else's newer values into "changes" this person never made.
+  const [existing] = useState(opened);
   const { store } = useData();
   const snapshot = useOrchards();
   const navigate = useNavigate();

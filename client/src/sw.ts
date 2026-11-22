@@ -16,12 +16,13 @@ registerRoute(
 // The server only sends a generic title and body (no spray details on the lock screen) and the
 // path to open. A tag replaces an older notification about the same record.
 self.addEventListener('push', (event) => {
-  const message = (event.data?.json() ?? {}) as {
-    title?: string;
-    body?: string;
-    url?: string;
-    tag?: string;
-  };
+  let message: { title?: string; body?: string; url?: string; tag?: string } = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    // Not JSON: still show something, because a push that shows nothing can get the site's
+    // notification permission revoked by the browser.
+  }
   event.waitUntil(
     self.registration.showNotification(message.title ?? 'HiveSync', {
       body: message.body,

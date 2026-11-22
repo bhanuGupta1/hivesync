@@ -87,6 +87,17 @@ describe('push notifications', () => {
     expect(await pushState()).toBe('on');
   });
 
+  it('replaces a subscription another person left on this phone instead of reusing it', async () => {
+    const pushManager = stubBrowser('granted');
+    const { client } = fakeServer();
+    await enablePush(client);
+    const left = await pushManager.getSubscription();
+
+    await enablePush(client);
+    expect(left!.unsubscribe).toHaveBeenCalled();
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(2);
+  });
+
   it('does not subscribe or call the server when permission is refused', async () => {
     const pushManager = stubBrowser('denied');
     const { client, calls } = fakeServer();

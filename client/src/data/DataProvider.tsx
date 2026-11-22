@@ -150,13 +150,20 @@ function useStoreValue<T>(
   deps: unknown[],
 ): T | undefined {
   const { store } = useData();
-  const [value, setValue] = useState<T>();
+  // The value is tagged with the deps it was read for, so moving from one placement to another
+  // never shows the previous one while the new read runs.
+  const key = JSON.stringify(deps);
+  const [entry, setEntry] = useState<{ key: string; value: T }>();
   useEffect(() => {
     let active = true;
-    const read = () =>
-      void load(store).then((next) => {
-        if (active) setValue(next);
+    let latest = 0;
+    const read = () => {
+      const n = ++latest;
+      void load(store).then((value) => {
+        // Reads can finish out of order; only the newest one counts.
+        if (active && n === latest) setEntry({ key, value });
       });
+    };
     read();
     const unsubscribe = store.subscribe(read);
     return () => {
@@ -164,8 +171,8 @@ function useStoreValue<T>(
       unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` is described by `deps`.
-  }, [store, ...deps]);
-  return value;
+  }, [store, key]);
+  return entry?.key === key ? entry.value : undefined;
 }
 
 /** All placements as this person should see them. */

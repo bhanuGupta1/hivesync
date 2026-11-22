@@ -46,10 +46,12 @@ export function SyncBar({
   } else if (!online || unconfirmed || status === 'offline') {
     tone = 'warn';
     icon = <CloudClockIcon />;
+    // Online but no answer (server down or busy) is not the same as no signal.
+    const where = online ? "Can't reach HiveSync" : 'Offline';
     text =
       pending > 0
-        ? `Offline · ${changes(pending)} saved on this phone`
-        : 'Offline · showing what was saved on this phone';
+        ? `${where} · ${changes(pending)} saved on this phone`
+        : `${where} · showing what was saved on this phone`;
     if (online && unconfirmed) action = 'reconnect';
     else if (online) action = 'sync';
   } else if (status === 'syncing' && pending > 0) {
