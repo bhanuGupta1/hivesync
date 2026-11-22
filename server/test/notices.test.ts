@@ -25,7 +25,7 @@ const draftBody = (over: Record<string, unknown> = {}) => ({
 async function createDraft(grant: SignedIn, over: Record<string, unknown> = {}) {
   const res = await grant.agent.post('/api/notices').set(writeHeaders(grant)).send(draftBody(over));
   expect(res.status).toBe(201);
-  return res.body as { id: string; version: number };
+  return res.body as { id: string; version: number; orchardId: string };
 }
 
 async function publish(grant: SignedIn, id: string, baseVersion: number) {
@@ -99,6 +99,19 @@ describe('spray notice drafts', () => {
       .set(writeHeaders(grant));
     expect(published.status).toBe(409);
     expect(published.body.error.code).toBe('invalid_transition');
+  });
+
+  it('refuses a block that is not on the notice orchard, even one whose id matches the orchard', async () => {
+    const grant = await signIn(env, SEED.users.grant.email);
+    const draft = await createDraft(grant);
+    const res = await grant.agent
+      .patch(`/api/notices/${draft.id}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 1, blockId: draft.orchardId });
+    expect(res.status).toBe(422);
+    expect(res.body.error.details).toEqual([
+      { path: 'blockId', message: 'Choose a block on this orchard' },
+    ]);
   });
 
   it('rejects a stale version', async () => {
