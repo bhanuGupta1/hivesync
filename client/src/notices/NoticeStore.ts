@@ -21,6 +21,7 @@ export class NoticeStore {
   /** When each notice was last changed on this device, counted in changes made here. */
   private readonly changedAt = new Map<string, number>();
   private changes = 0;
+  private running: Promise<boolean> | null = null;
 
   constructor(
     private readonly db: LocalDb,
@@ -45,7 +46,16 @@ export class NoticeStore {
    * Downloads the current list. Returns false (keeping the saved list) when there's no
    * connection; other errors are thrown for the screen to show.
    */
-  async refresh(): Promise<boolean> {
+  refresh(): Promise<boolean> {
+    // Mount, focus, visibility and reconnect can all ask at once; they share one download, so two
+    // downloads can never finish in the wrong order and save the older list last.
+    this.running ??= this.download().finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  private async download(): Promise<boolean> {
     try {
       const startedAt = this.changes;
       const downloaded = await this.api.list();
