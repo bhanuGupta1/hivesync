@@ -228,3 +228,79 @@ function PlacementForm({ existing }: { existing: LocalPlacement | null }) {
               type="button"
               aria-label="One more hive"
               onClick={() => step(1)}
+            >
+              +
+            </button>
+          </div>
+          {error('hiveCount')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('placedOn')}>Placed on</label>
+          <input
+            id={fieldId('placedOn')}
+            type="date"
+            value={values.placedOn}
+            onChange={(e) => set('placedOn')(e.target.value)}
+            {...errorProps('placedOn')}
+          />
+          {error('placedOn')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('removeBy')}>Remove by</label>
+          <p className="hint" id={`${fieldId('removeBy')}-hint`}>
+            The date the hives need to be out of the block.
+          </p>
+          <input
+            id={fieldId('removeBy')}
+            type="date"
+            min={values.placedOn || undefined}
+            value={values.removeBy}
+            onChange={(e) => set('removeBy')(e.target.value)}
+            {...errorProps('removeBy')}
+            aria-describedby={[
+              `${fieldId('removeBy')}-hint`,
+              errors.removeBy && `${fieldId('removeBy')}-error`,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          />
+          {error('removeBy')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('notes')}>Notes (optional)</label>
+          <textarea
+            id={fieldId('notes')}
+            maxLength={500}
+            value={values.notes}
+            onChange={(e) => set('notes')(e.target.value)}
+            {...errorProps('notes')}
+          />
+          {error('notes')}
+        </div>
+
+        <div className="actions">
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : existing ? 'Save changes' : 'Save placement'}
+          </button>
+          <Link className="btn btn-quiet" to={existing ? `/hives/${existing.id}` : '/hives'}>
+            Cancel
+          </Link>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Schema messages are written for the API; a few read better for a person filling in the form. */
+function friendly(path: string, message: string) {
+  if (path === 'orchardId' || path === 'blockId')
+    return path === 'orchardId' ? 'Choose an orchard' : 'Choose a block';
+  if ((path === 'placedOn' || path === 'removeBy') && message.startsWith('Use the format'))
+    return 'Choose a date';
+  if (path === 'hiveCount' && message.toLowerCase().includes('expected'))
+    return 'Enter the number of hives';
+  return message;
+}
