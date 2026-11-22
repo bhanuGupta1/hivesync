@@ -1764,3 +1764,92 @@
             "header": [
               {
                 "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "The JWT lives in an HttpOnly, SameSite=Lax cookie scoped to /api."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const c = pm.cookies.one('hs_session');",
+                  "pm.test('Cookie is HttpOnly (page scripts cannot read it)', () => pm.expect(c && c.httpOnly).to.be.true);",
+                  "pm.test('Cookie only sent to /api', () => pm.expect(c && c.path).to.eql('/api'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write without the CSRF token is refused",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboarded\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write with a wrong CSRF token is refused",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "not-the-token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
