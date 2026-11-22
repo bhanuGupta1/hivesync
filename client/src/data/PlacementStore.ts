@@ -1,5 +1,4 @@
 import {
-  MAX_PLACEMENTS_LISTED,
   placementCreateSchema,
   placementDateProblems,
   placementUpdateSchema,
@@ -241,11 +240,10 @@ export class PlacementStore {
     const tx = this.db.transaction(['placements', 'meta', 'commands'], 'readwrite');
     const store = tx.objectStore('placements');
     const local = new Set((await tx.objectStore('commands').getAll()).map((c) => c.placementId));
-    const complete = placements.length < MAX_PLACEMENTS_LISTED;
-    if (complete) {
-      const keys = await store.getAllKeys();
-      await Promise.all(keys.filter((id) => !local.has(id)).map((id) => store.delete(id)));
-    }
+    // The list is complete (the API client follows every page), so anything missing from it was
+    // removed or is no longer shared; changes still waiting on this phone are kept.
+    const keys = await store.getAllKeys();
+    await Promise.all(keys.filter((id) => !local.has(id)).map((id) => store.delete(id)));
     await Promise.all(placements.filter((p) => !local.has(p.id)).map((p) => store.put(p)));
     const at = this.now().toISOString();
     await tx
