@@ -79,3 +79,84 @@ function fakeServer() {
         const next = { ...current, ...changes, version: current.version + 1 };
         records.set(id, next);
         return next;
+      });
+    },
+    async remove(id: string, baseVersion: number, key: string) {
+      calls.push({ method: 'DELETE', id, key, body: { baseVersion } });
+      return once(key, { baseVersion }, () => {
+        const current = records.get(id)!;
+        if (current.version !== baseVersion) throw conflict(id);
+        const next = { ...current, deletedAt: 'now', version: current.version + 1 };
+        records.set(id, next);
+        return next;
+      });
+    },
+  };
+  return {
+    api: api as unknown as PlacementsApi,
+    records,
+    calls,
+    failNextWith: (e: Error) => (failNext = e),
+  };
+}
+
+let ids = 0;
+const opened: LocalDb[] = [];
+async function setup() {
+  const db = await openLocalDb('test-user');
+  opened.push(db);
+  const store = new PlacementStore(
+    db,
+    () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`,
+  );
+  const server = fakeServer();
+  const engine = new SyncEngine(store, server.api, 'test-lock', (_n, task) => task());
+  return { db, store, server, engine };
+}
+
+beforeEach(async () => {
+  await deleteLocalDb('test-user');
+});
+
+// An open connection blocks deleting the database before the next test.
+afterEach(() => {
+  for (const db of opened.splice(0)) db.close();
+});
+
+describe('PlacementStore', () => {
+  it('shows a placement saved offline straight away, marked as waiting', async () => {
+    const { store } = await setup();
+    const id = await store.create(input);
+    const [view] = await store.list();
+    expect(view).toMatchObject({ id, hiveCount: 8, sync: 'pending', version: 0 });
+    expect(await store.counts()).toEqual({ pending: 1, conflicts: 0, failed: 0 });
+  });
+
+  it('rejects input the server would reject, before it is queued', async () => {
+    const { store } = await setup();
+    await expect(store.create({ ...input, removeBy: '2026-10-01' })).rejects.toBeInstanceOf(
+      PlacementInputError,
+    );
+    await expect(store.create({ ...input, hiveCount: 0 })).rejects.toMatchObject({
+      problems: [{ path: 'hiveCount' }],
+    });
+    expect(await store.queue()).toHaveLength(0);
+  });
+
+  it('checks dates against the merged record when editing', async () => {
+    const { store } = await setup();
+    const id = await store.create(input);
+    await expect(store.update(id, { removeBy: '2026-10-30' })).rejects.toMatchObject({
+      problems: [{ path: 'removeBy' }],
+    });
+  });
+});
+
+describe('SyncEngine', () => {
+  it('sends an offline create and an edit made after it, using the version the create returned', async () => {
+    const { store, server, engine } = await setup();
+    const id = await store.create(input);
+    await store.update(id, { hiveCount: 12 });
+    await engine.sync();
+
+    expect(server.calls.map((c) => c.method)).toEqual(['PUT', 'PATCH']);
