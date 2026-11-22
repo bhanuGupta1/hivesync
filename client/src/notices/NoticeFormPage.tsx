@@ -322,3 +322,84 @@ function NoticeForm({ existing, orchards }: { existing?: NoticeDto; orchards: Or
         </div>
 
         <div className="field">
+          <label htmlFor={fieldId('plannedEnd')}>Spraying finishes</label>
+          <input
+            id={fieldId('plannedEnd')}
+            type="datetime-local"
+            value={values.plannedEnd}
+            min={values.plannedStart || undefined}
+            onChange={(e) => set('plannedEnd')(e.target.value)}
+            aria-invalid={invalid('plannedEnd')}
+            aria-describedby={describedBy('plannedEnd')}
+          />
+          {error('plannedEnd')}
+        </div>
+
+        <div className="field">
+          <label htmlFor={fieldId('beePrecautions')}>Bee precautions</label>
+          <p className="hint" id={`${fieldId('beePrecautions')}-hint`}>
+            Copy them from the product label, for example "Do not apply while bees are foraging".
+          </p>
+          <textarea
+            id={fieldId('beePrecautions')}
+            value={values.beePrecautions}
+            maxLength={1000}
+            onChange={(e) => set('beePrecautions')(e.target.value)}
+            aria-invalid={invalid('beePrecautions')}
+            aria-describedby={describedBy('beePrecautions', true)}
+          />
+          {error('beePrecautions')}
+        </div>
+
+        <div className="actions">
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving
+              ? 'Saving…'
+              : revising
+                ? 'Send revised plan'
+                : existing
+                  ? 'Save draft'
+                  : 'Save as draft'}
+          </button>
+          <Link className="btn btn-quiet" to={existing ? `/notices/${existing.id}` : '/notices'}>
+            Cancel
+          </Link>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const emptyValues: Values = {
+  orchardId: '',
+  blockId: '',
+  recipientBusinessId: '',
+  product: '',
+  plannedStart: '',
+  plannedEnd: '',
+  beePrecautions: '',
+};
+
+const forNoOrchard = { orchardId: '', blockId: '', recipientBusinessId: '' };
+
+/** Choosing an orchard resets the block, and picks the business when there is only one. */
+function forOrchard(orchard: OrchardDto) {
+  return {
+    orchardId: orchard.id,
+    blockId: '',
+    recipientBusinessId: orchard.pollinators.length === 1 ? orchard.pollinators[0]!.id : '',
+  };
+}
+
+/** Only what was changed is sent; times are compared as instants, not as strings. */
+function changedFields(next: NoticeContent, current: NoticeContent): Partial<NoticeContent> {
+  return Object.fromEntries(
+    (Object.keys(next) as (keyof NoticeContent)[])
+      .filter((k) =>
+        k === 'plannedStart' || k === 'plannedEnd'
+          ? !next[k] || Date.parse(next[k]) !== Date.parse(current[k])
+          : next[k] !== current[k],
+      )
+      .map((k) => [k, next[k]]),
+  );
+}
