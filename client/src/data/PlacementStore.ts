@@ -140,3 +140,74 @@ export class PlacementStore {
   async remove(id: string) {
     if (!(await this.get(id))) return;
     await this.add({ type: 'delete', placementId: id, payload: {} });
+  }
+
+  /**
+   * Conflict: drop this device's changes to the placement and keep the server's version, installed
+   * in the same step so the screen never shows the old copy as "Synced".
+   */
+  async keepServerVersion(placementId: string) {
+    const tx = this.db.transaction(['commands', 'placements'], 'readwrite');
+    const commands = await tx.objectStore('commands').index('byPlacement').getAll(placementId);
+    const current = commands.find((c) => c.state === 'conflict')?.current;
+    if (current) {
+      if (current.deletedAt) await tx.objectStore('placements').delete(current.id);
+      else await tx.objectStore('placements').put(current);
+    }
+    await Promise.all(commands.map((c) => tx.objectStore('commands').delete(c.seq!)));
+    await tx.done;
+    this.notify();
+  }
+
+  /** Conflict: send the paused change again, on top of the server's current version. */
+  async reapply(placementId: string) {
+    const tx = this.db.transaction(['commands', 'placements'], 'readwrite');
+    const commands = sortBySeq(
+      await tx.objectStore('commands').index('byPlacement').getAll(placementId),
+    );
+    const paused = commands.find((c) => c.state === 'conflict');
+    if (paused) {
+      if (paused.current) await tx.objectStore('placements').put(paused.current);
+      // A new key: the old one belongs to the request the server already refused.
+      await tx.objectStore('commands').put({
+        ...paused,
+        key: this.newId(),
+        state: 'queued',
+        sent: undefined,
+        current: undefined,
+        error: undefined,
+      });
+    }
+    await tx.done;
+    this.notify();
+  }
+
+  /** Refused change: forget it. A refused create takes the placement's later changes with it. */
+  async discard(placementId: string) {
+    const commands = sortBySeq(
+      await this.db.getAllFromIndex('commands', 'byPlacement', placementId),
+    );
+    const failed = commands.find((c) => c.state === 'failed');
+    if (!failed) return;
+    await this.deleteCommands(placementId, (c) => failed.type === 'create' || c.seq === failed.seq);
+  }
+
+  // ---- Used by the sync engine ----
+
+  /** Fixes the exact request for a command before it is sent (see PlacementCommand.sent). */
+  async markSent(command: PlacementCommand, sent: NonNullable<PlacementCommand['sent']>) {
+    await this.db.put('commands', { ...command, state: 'sent', sent });
+  }
+
+  /** The server accepted a command: store its answer and drop the command. */
+  async complete(command: PlacementCommand, result: PlacementDto) {
+    const tx = this.db.transaction(['commands', 'placements'], 'readwrite');
+    if (result.deletedAt) await tx.objectStore('placements').delete(result.id);
+    else await tx.objectStore('placements').put(result);
+    await tx.objectStore('commands').delete(command.seq!);
+    await tx.done;
+    this.notify();
+  }
+
+  /** Someone else changed the placement first; pause until the person decides. */
+  async markConflict(command: PlacementCommand, current: PlacementDto | undefined) {
