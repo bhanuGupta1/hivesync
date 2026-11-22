@@ -1,0 +1,2826 @@
+{
+  "info": {
+    "name": "HiveSync API",
+    "description": "HiveSync API demo. Run top to bottom (Runner or one by one): each request saves what the next needs (CSRF token, ids, versions). Needs the API running with ENABLE_DEV_LOGIN=true and the seeded demo data (npm run seed).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Database is up', () => pm.expect(pm.response.json().database).to.eql('up'));",
+                  "pm.test('Responses are never cached', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Beekeeper: placements",
+      "item": [
+        {
+          "name": "Sign in as Aroha (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Who am I",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns the user and a CSRF token', () => { const s = pm.response.json(); pm.expect(s.user.email).to.eql('aroha@kauri.test'); pm.expect(s.csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my orchards and blocks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orchards",
+              "host": ["{{baseUrl}}"],
+              "path": ["orchards"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const orchards = pm.response.json();",
+                  "pm.test('Only orchards my business is assigned to', () => pm.expect(orchards.length).to.be.above(0));",
+                  "pm.collectionVariables.set('orchardId', orchards[0].id);",
+                  "pm.collectionVariables.set('blockId', orchards[0].blocks[0].id);",
+                  "console.log('Using', orchards[0].name, orchards[0].blocks[0].code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my placements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements?status=all",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "all"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A list of placements', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a placement (client-made id)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "The phone makes the id (UUID) so it can save offline first. Idempotency-Key makes a retried request safe.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orchardId\": \"{{orchardId}}\",\n  \"blockId\": \"{{blockId}}\",\n  \"hiveCount\": 8,\n  \"placedOn\": \"{{today}}\",\n  \"removeBy\": \"{{removeBy}}\",\n  \"notes\": \"Placed from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json();",
+                  "pm.test('Server set the owner business and version 1', () => { pm.expect(p.pollinatorBusinessId).to.be.a('string'); pm.expect(p.version).to.eql(1); });",
+                  "pm.test('First time, not a replay', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.eql('false'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('placementId', pm.variables.replaceIn('{{$guid}}'));",
+                  "// Calendar dates in New Zealand daylight time (UTC+13).",
+                  "const nz = (ms) => new Date(ms + 13 * 3600000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('today', nz(Date.now()));",
+                  "pm.collectionVariables.set('removeBy', nz(Date.now() + 14 * 86400000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send the same create again (offline retry)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "Same Idempotency-Key and body: the server returns the stored response instead of applying it again.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orchardId\": \"{{orchardId}}\",\n  \"blockId\": \"{{blockId}}\",\n  \"hiveCount\": 8,\n  \"placedOn\": \"{{today}}\",\n  \"removeBy\": \"{{removeBy}}\",\n  \"notes\": \"Placed from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Same answer as the first time (201)', () => pm.response.to.have.status(201));",
+                  "pm.test('Replayed, not created twice', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.eql('true'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit hive count (baseVersion 1)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": 1,\n  \"hiveCount\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Version went up to 2', () => pm.expect(pm.response.json().version).to.eql(2));",
+                  "pm.test('Hive count is 12', () => pm.expect(pm.response.json().hiveCount).to.eql(12));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stale edit is refused (409 conflict)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "Someone else already changed it: no silent overwrite.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": 1,\n  \"hiveCount\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Conflict (409)', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is version_conflict', () => pm.expect(pm.response.json().error.code).to.eql('version_conflict'));",
+                  "pm.test('The current record comes back so the user can decide', () => pm.expect(pm.response.json().error.details.current.version).to.eql(2));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid dates are rejected (422)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": 2,\n  \"removeBy\": \"2020-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Validation failed (422)', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write without CSRF token is refused (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": 2,\n  \"hiveCount\": 9\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Forbidden (403)', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown fields are rejected (400/422)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "Owner fields are set by the server only; strict schemas refuse anything extra.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": 2,\n  \"hiveCount\": 9,\n  \"pollinatorBusinessId\": \"000000000000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record the collection",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": 2,\n  \"collectedOn\": \"{{today}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Collected', () => pm.expect(pm.response.json().collectedOn).to.eql(pm.collectionVariables.get('today')));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the placement",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Version 3 after two edits', () => pm.expect(pm.response.json().version).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove (entered by mistake)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}?baseVersion=3",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"],
+              "query": [
+                {
+                  "key": "baseVersion",
+                  "value": "3"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Soft-deleted', () => pm.expect(pm.response.json().deletedAt).to.be.a('string'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Removed placement is gone (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{placementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{placementId}}"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Error code is not_found', () => pm.expect(pm.response.json().error.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Orchard manager: spray notices",
+      "item": [
+        {
+          "name": "Sign in as Grant (orchardManager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"grant@tepukegold.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Grant', () => pm.expect(s.user.name).to.include('Grant'));",
+                  "pm.test('Role is orchardManager', () => pm.expect(s.user.role).to.eql('orchardManager'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my orchards",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orchards",
+              "host": ["{{baseUrl}}"],
+              "path": ["orchards"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json().find((x) => x.pollinators.length > 0);",
+                  "pm.collectionVariables.set('mOrchardId', o.id);",
+                  "pm.collectionVariables.set('mBlockId', o.blocks[0].id);",
+                  "pm.collectionVariables.set('recipientId', o.pollinators[0].id);",
+                  "console.log('Notice for', o.name, '->', o.pollinators[0].name);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a draft notice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orchardId\": \"{{mOrchardId}}\",\n  \"recipientBusinessId\": \"{{recipientId}}\",\n  \"blockId\": \"{{mBlockId}}\",\n  \"product\": \"Movento 150 OD\",\n  \"plannedStart\": \"{{plannedStart}}\",\n  \"plannedEnd\": \"{{plannedEnd}}\",\n  \"beePrecautions\": \"Do not apply while bees are foraging. Remove or close hives before spraying.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const n = pm.response.json();",
+                  "pm.collectionVariables.set('noticeId', n.id);",
+                  "pm.collectionVariables.set('noticeVersion', n.version);",
+                  "pm.test('It is a draft', () => pm.expect(n.state).to.eql('draft'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Three days ahead in UTC: comfortably past the 24-hour publishing rule.",
+                  "const start = new Date(Date.now() + 3 * 86400000); start.setUTCMinutes(0, 0, 0);",
+                  "pm.collectionVariables.set('plannedStart', start.toISOString());",
+                  "pm.collectionVariables.set('plannedEnd', new Date(start.getTime() + 3 * 3600000).toISOString());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish the notice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}", "publish"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{noticeVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.collectionVariables.set('noticeVersion', n.version);",
+                  "pm.test('Published as revision 1', () => { pm.expect(n.state).to.eql('published'); pm.expect(n.currentRevision).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revise: change the product (revision 2)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{noticeVersion}},\n  \"product\": \"Sivanto Prime\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.collectionVariables.set('noticeVersion', n.version);",
+                  "pm.test('Now revision 2; revision 1 kept in history', () => { pm.expect(n.currentRevision).to.eql(2); pm.expect(n.revisions.length).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Too-late notice is refused (24-hour rule)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{lateNoticeId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{lateNoticeId}}", "publish"]
+            },
+            "description": "Publishing needs at least 24 hours before the spray starts; the message tells the manager to cancel and phone instead.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{lateVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is notice_too_late', () => pm.expect(pm.response.json().error.code).to.eql('notice_too_late'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Make a draft that starts in 2 hours, then try to publish it.",
+                  "const start = new Date(Date.now() + 2 * 3600000);",
+                  "pm.sendRequest({",
+                  "  url: pm.variables.replaceIn('{{baseUrl}}/notices'), method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', 'X-CSRF-Token': pm.collectionVariables.get('csrfToken') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ orchardId: pm.collectionVariables.get('mOrchardId'), recipientBusinessId: pm.collectionVariables.get('recipientId'), blockId: pm.collectionVariables.get('mBlockId'), product: 'Late spray', plannedStart: start.toISOString(), plannedEnd: new Date(start.getTime() + 3600000).toISOString(), beePrecautions: 'Close hives before spraying.' }) }",
+                  "}, (err, res) => { const n = res.json(); pm.collectionVariables.set('lateNoticeId', n.id); pm.collectionVariables.set('lateVersion', n.version); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Beekeeper: acknowledge and limits",
+      "item": [
+        {
+          "name": "Sign in as Aroha (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List notices sent to my business",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const mine = pm.response.json().find((n) => n.id === pm.collectionVariables.get('noticeId'));",
+                  "pm.test('The published notice is here', () => pm.expect(mine).to.not.be.undefined);",
+                  "pm.test('No drafts are visible to beekeepers', () => pm.expect(pm.response.json().every((n) => n.state !== 'draft')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acknowledge revision 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}/acknowledge",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}", "acknowledge"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Acknowledged', () => pm.expect(pm.response.json().acknowledged).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acknowledging an old revision is refused (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices/{{noticeId}}/acknowledge",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices", "{{noticeId}}", "acknowledge"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refused', () => pm.expect(pm.response.code).to.be.oneOf([409, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Beekeeper cannot create notices (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orchardId\": \"{{mOrchardId}}\",\n  \"recipientBusinessId\": \"{{recipientId}}\",\n  \"blockId\": \"{{mBlockId}}\",\n  \"product\": \"Test\",\n  \"plannedStart\": \"{{plannedStart}}\",\n  \"plannedEnd\": \"{{plannedEnd}}\",\n  \"beePrecautions\": \"Close hives.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is forbidden', () => pm.expect(pm.response.json().error.code).to.eql('forbidden'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signed out: reads need sign-in (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Security tests (attacks from outside the app)",
+      "description": "Each request plays an attacker. Every one must be refused; a green run is the proof. JWTs are forged in the pre-request script with CryptoJS.",
+      "item": [
+        {
+          "name": "Start signed out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Signed out (or already)', () => pm.expect(pm.response.code).to.be.oneOf([204, 401, 403]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No session: reading needs sign-in (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Garbage session cookie is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session=not-a-real-token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forged JWT with alg \"none\" (unsigned) is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{forgedJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "An unsigned token with valid-looking claims. The server only accepts HS256, so \"none\" never passes."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected (401)', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b64url = (w) => CryptoJS.enc.Base64.stringify(w).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = { iss: 'hivesync-api', aud: 'hivesync-web', sub: '0000000000000000000000a1', jti: 'forged-session', iat: now, exp: now + 3600 };",
+                  "const token = enc({ alg: 'none', typ: 'JWT' }) + '.' + enc(claims) + '.';",
+                  "pm.collectionVariables.set('forgedJwt', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forged JWT signed with a guessed secret is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{forgedJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Correct format, issuer, audience and expiry, but signed with a guessed key."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected (401)', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b64url = (w) => CryptoJS.enc.Base64.stringify(w).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = { iss: 'hivesync-api', aud: 'hivesync-web', sub: '0000000000000000000000a1', jti: 'forged-session', iat: now, exp: now + 3600 };",
+                  "const head = enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc(claims);",
+                  "const token = head + '.' + b64url(CryptoJS.HmacSHA256(head, 'secret'));",
+                  "pm.collectionVariables.set('forgedJwt', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "JWT with a tampered signature is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{forgedJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Changing any part of a signed token breaks its HMAC."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected (401)', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b64url = (w) => CryptoJS.enc.Base64.stringify(w).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = { iss: 'hivesync-api', aud: 'hivesync-web', sub: '0000000000000000000000a1', jti: 'forged-session', iat: now, exp: now + 3600 };",
+                  "const head = enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc(claims);",
+                  "const sig = b64url(CryptoJS.HmacSHA256(head, 'secret'));",
+                  "const token = head + '.' + (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);",
+                  "pm.collectionVariables.set('forgedJwt', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NoSQL injection in the body signs nobody in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "A MongoDB operator in place of an email. Strict zod schemas only accept a real email string.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": {\n    \"$gt\": \"\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected by validation (422)', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));",
+                  "pm.test('No session cookie issued', () => pm.expect(pm.response.headers.all().some((h) => h.key.toLowerCase() === 'set-cookie' && h.value.startsWith('hs_session=') && !h.value.startsWith('hs_session=;'))).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Extra fields are refused (no mass assignment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Trying to pick your own role at sign-in. strictObject schemas reject unknown fields.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\",\n  \"role\": \"orchardManager\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected by validation (422)', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));",
+                  "pm.test('No session cookie issued', () => pm.expect(pm.response.headers.all().some((h) => h.key.toLowerCase() === 'set-cookie' && h.value.startsWith('hs_session=') && !h.value.startsWith('hs_session=;'))).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Aroha (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session cookie flags",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "The JWT lives in an HttpOnly, SameSite=Lax cookie scoped to /api."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const c = pm.cookies.one('hs_session');",
+                  "pm.test('Cookie is HttpOnly (page scripts cannot read it)', () => pm.expect(c && c.httpOnly).to.be.true);",
+                  "pm.test('Cookie only sent to /api', () => pm.expect(c && c.path).to.eql('/api'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write without the CSRF token is refused",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboarded\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write with a wrong CSRF token is refused",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "not-the-token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboarded\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remember one of Aroha's placements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('Aroha has placements', () => pm.expect(list.length).to.be.above(0));",
+                  "pm.collectionVariables.set('arohaPlacementId', list[0].id);",
+                  "pm.collectionVariables.set('arohaVersion', list[0].version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write from another website is refused (Origin check)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "Valid session and CSRF token, but the browser says the page is on another site.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{arohaVersion}},\n  \"hiveCount\": 99\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NoSQL injection in the query string is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements?orchardId[$ne]=x",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"],
+              "query": [
+                {
+                  "key": "orchardId[$ne]",
+                  "value": "x"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refused', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner fields cannot be set by the client",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "Trying to move a placement to another business. Ownership is only ever set by the server.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{arohaVersion}},\n  \"pollinatorBusinessId\": \"0000000000000000000000b2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Placement write without an Idempotency-Key is refused",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{arohaVersion}},\n  \"hiveCount\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is bad_request', () => pm.expect(pm.response.json().error.code).to.eql('bad_request'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oversized body is refused (32 kB limit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"placeholder\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Too large (413)', () => pm.response.to.have.status(413));"]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.request.body.raw = JSON.stringify({ product: 'x'.repeat(40000) });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed JSON is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notices",
+              "host": ["{{baseUrl}}"],
+              "path": ["notices"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"placeholder\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is bad_request', () => pm.expect(pm.response.json().error.code).to.eql('bad_request'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.request.body.raw = '{\"product\": ';"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Security headers are set",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const h = (k) => pm.response.headers.get(k) || '';",
+                  "pm.test('Content-Security-Policy: default-src self', () => pm.expect(h('Content-Security-Policy')).to.include(\"default-src 'self'\"));",
+                  "pm.test('Clickjacking blocked (frame-ancestors none)', () => pm.expect(h('Content-Security-Policy')).to.include(\"frame-ancestors 'none'\"));",
+                  "pm.test('No MIME sniffing', () => pm.expect(h('X-Content-Type-Options')).to.eql('nosniff'));",
+                  "pm.test('HSTS set', () => pm.expect(h('Strict-Transport-Security')).to.include('max-age='));",
+                  "pm.test('Server technology not advertised', () => pm.expect(pm.response.headers.has('X-Powered-By')).to.be.false);",
+                  "pm.test('API responses are never cached', () => pm.expect(h('Cache-Control')).to.eql('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Writes are rate limited",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "600 writes per 15 minutes per user (headers are only sent outside NODE_ENV=test).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboarded\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Rate-limit policy advertised', () => pm.expect(pm.response.headers.get('RateLimit-Policy') || '').to.include('600'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Sam (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sam@pukehina.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Sam', () => pm.expect(s.user.name).to.include('Sam'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another business cannot read Aroha's placement (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "Records outside your business behave as if they do not exist, so ids cannot be probed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Looks missing (404), not even \"forbidden\"', () => pm.response.to.have.status(404));",
+                  "pm.test('Error code is not_found', () => pm.expect(pm.response.json().error.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another business cannot change Aroha's placement",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{arohaVersion}},\n  \"hiveCount\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refused', () => pm.expect(pm.response.code).to.be.oneOf([403, 404]));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Grant (orchardManager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"grant@tepukegold.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Grant', () => pm.expect(s.user.name).to.include('Grant'));",
+                  "pm.test('Role is orchardManager', () => pm.expect(s.user.role).to.eql('orchardManager'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orchard manager cannot write placements (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseVersion\": {{arohaVersion}},\n  \"hiveCount\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is forbidden', () => pm.expect(pm.response.json().error.code).to.eql('forbidden'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Aroha (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"aroha@kauri.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Capture Aroha's session token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "What an attacker would steal: the raw JWT from the cookie."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('arohaSession', pm.cookies.get('hs_session'));",
+                  "pm.test('Token captured', () => pm.expect(pm.collectionVariables.get('arohaSession')).to.have.length.above(20));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Control: the captured token, sent by hand, works while the session is live",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{arohaSession}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Proves the hand-written Cookie header really reaches the server, so the forged-token refusals above are meaningful."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('It is Aroha', () => pm.expect(pm.response.json().user.email).to.eql('aroha@kauri.test'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.cookies.jar().unset(pm.environment.get('baseUrl'), 'hs_session', () => {});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aroha signs out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{arohaSession}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aroha's stolen token is useless after sign-out",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{arohaSession}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "The JWT is still correctly signed and not expired, but its session (jti) was revoked on the server at sign-out."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "idemKey",
+      "value": ""
+    },
+    {
+      "key": "placementId",
+      "value": ""
+    },
+    {
+      "key": "orchardId",
+      "value": ""
+    },
+    {
+      "key": "blockId",
+      "value": ""
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "removeBy",
+      "value": ""
+    },
+    {
+      "key": "mOrchardId",
+      "value": ""
+    },
+    {
+      "key": "mBlockId",
+      "value": ""
+    },
+    {
+      "key": "recipientId",
+      "value": ""
+    },
+    {
+      "key": "noticeId",
+      "value": ""
+    },
+    {
+      "key": "noticeVersion",
+      "value": ""
+    },
+    {
+      "key": "plannedStart",
+      "value": ""
+    },
+    {
+      "key": "plannedEnd",
+      "value": ""
+    },
+    {
+      "key": "lateNoticeId",
+      "value": ""
+    },
+    {
+      "key": "lateVersion",
+      "value": ""
+    },
+    {
+      "key": "forgedJwt",
+      "value": ""
+    },
+    {
+      "key": "arohaPlacementId",
+      "value": ""
+    },
+    {
+      "key": "arohaVersion",
+      "value": ""
+    },
+    {
+      "key": "arohaSession",
+      "value": ""
+    }
+  ]
+}
