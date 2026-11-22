@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { OutboxModel } from '../src/modules/notifications/outboxModel.js';
-import { hoursFromStart, SEED, signIn, useTestEnv, writeHeaders, type SignedIn } from './helpers.js';
+import {
+  hoursFromStart,
+  SEED,
+  signIn,
+  useTestEnv,
+  writeHeaders,
+  type SignedIn,
+} from './helpers.js';
 
 const env = useTestEnv();
 
@@ -22,7 +29,10 @@ async function createDraft(grant: SignedIn, over: Record<string, unknown> = {}) 
 }
 
 async function publish(grant: SignedIn, id: string, baseVersion: number) {
-  return grant.agent.post(`/api/notices/${id}/publish`).set(writeHeaders(grant)).send({ baseVersion });
+  return grant.agent
+    .post(`/api/notices/${id}/publish`)
+    .set(writeHeaders(grant))
+    .send({ baseVersion });
 }
 
 describe('spray notice drafts', () => {
@@ -41,7 +51,13 @@ describe('spray notice drafts', () => {
     const res = await grant.agent
       .post('/api/notices')
       .set(writeHeaders(grant))
-      .send(draftBody({ orchardId: SEED.orchards.pongakawa.toString(), blockId: SEED.blocks.p1.toString(), recipientBusinessId: SEED.businesses.pukehina.toString() }));
+      .send(
+        draftBody({
+          orchardId: SEED.orchards.pongakawa.toString(),
+          blockId: SEED.blocks.p1.toString(),
+          recipientBusinessId: SEED.businesses.pukehina.toString(),
+        }),
+      );
     expect(res.status).toBe(422);
   });
 
@@ -60,7 +76,10 @@ describe('spray notice drafts', () => {
   it('edits a draft without creating a revision', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
     const draft = await createDraft(grant);
-    const res = await grant.agent.patch(`/api/notices/${draft.id}`).set(writeHeaders(grant)).send({ baseVersion: 1, product: 'Copper' });
+    const res = await grant.agent
+      .patch(`/api/notices/${draft.id}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 1, product: 'Copper' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ state: 'draft', revisions: [], version: 2 });
     expect(res.body.current.product).toBe('Copper');
@@ -69,7 +88,11 @@ describe('spray notice drafts', () => {
   it('deletes drafts but not published notices', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
     const draft = await createDraft(grant);
-    await grant.agent.delete(`/api/notices/${draft.id}`).query({ baseVersion: 1 }).set(writeHeaders(grant)).expect(204);
+    await grant.agent
+      .delete(`/api/notices/${draft.id}`)
+      .query({ baseVersion: 1 })
+      .set(writeHeaders(grant))
+      .expect(204);
     const published = await grant.agent
       .delete(`/api/notices/${SEED.notices.k3Published}`)
       .query({ baseVersion: 2 })
@@ -81,7 +104,10 @@ describe('spray notice drafts', () => {
   it('rejects a stale version', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
     const draft = await createDraft(grant);
-    const res = await grant.agent.patch(`/api/notices/${draft.id}`).set(writeHeaders(grant)).send({ baseVersion: 7, product: 'Copper' });
+    const res = await grant.agent
+      .patch(`/api/notices/${draft.id}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 7, product: 'Copper' });
     expect(res.status).toBe(409);
     expect(res.body.error.details.current.version).toBe(1);
   });
@@ -99,7 +125,10 @@ describe('publishing and the 24-hour rule', () => {
 
   it('refuses to publish with less than 24 hours notice', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
-    const draft = await createDraft(grant, { plannedStart: hoursFromStart(23.9), plannedEnd: hoursFromStart(26) });
+    const draft = await createDraft(grant, {
+      plannedStart: hoursFromStart(23.9),
+      plannedEnd: hoursFromStart(26),
+    });
     const res = await publish(grant, draft.id, 1);
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('notice_too_late');
@@ -107,7 +136,10 @@ describe('publishing and the 24-hour rule', () => {
 
   it('allows publishing exactly 24 hours ahead', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
-    const draft = await createDraft(grant, { plannedStart: hoursFromStart(24), plannedEnd: hoursFromStart(26) });
+    const draft = await createDraft(grant, {
+      plannedStart: hoursFromStart(24),
+      plannedEnd: hoursFromStart(26),
+    });
     expect((await publish(grant, draft.id, 1)).status).toBe(200);
   });
 });
@@ -117,13 +149,21 @@ describe('acknowledging, revising and cancelling', () => {
 
   it('lets the recipient business acknowledge the current revision once', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
-    const res = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 });
+    const res = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 });
     expect(res.status).toBe(200);
     expect(res.body.acknowledged).toBe(true);
-    expect(res.body.acknowledgements).toEqual([expect.objectContaining({ revision: 1, userName: 'Aroha Ngata' })]);
+    expect(res.body.acknowledgements).toEqual([
+      expect.objectContaining({ revision: 1, userName: 'Aroha Ngata' }),
+    ]);
 
     const mere = await signIn(env, SEED.users.mere.email);
-    const again = await mere.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(mere)).send({ revision: 1 });
+    const again = await mere.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(mere))
+      .send({ revision: 1 });
     expect(again.status).toBe(200);
     expect(again.body.acknowledgements).toHaveLength(1);
     expect(await OutboxModel.countDocuments({ type: 'notice.acknowledged' })).toBe(1);
@@ -131,35 +171,60 @@ describe('acknowledging, revising and cancelling', () => {
 
   it('does not let other businesses or managers acknowledge', async () => {
     const sam = await signIn(env, SEED.users.sam.email);
-    await sam.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(sam)).send({ revision: 1 }).expect(404);
+    await sam.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(sam))
+      .send({ revision: 1 })
+      .expect(404);
     const grant = await signIn(env, SEED.users.grant.email);
-    await grant.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(grant)).send({ revision: 1 }).expect(403);
+    await grant.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(grant))
+      .send({ revision: 1 })
+      .expect(403);
   });
 
   it('revising creates revision 2, needs a new acknowledgement and keeps history', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
     const grant = await signIn(env, SEED.users.grant.email);
-    await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 }).expect(200);
+    await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 })
+      .expect(200);
 
     const revised = await grant.agent
       .patch(`/api/notices/${k3}`)
       .set(writeHeaders(grant))
-      .send({ baseVersion: 2, plannedStart: hoursFromStart(9 * 24), plannedEnd: hoursFromStart(9 * 24 + 3) });
+      .send({
+        baseVersion: 2,
+        plannedStart: hoursFromStart(9 * 24),
+        plannedEnd: hoursFromStart(9 * 24 + 3),
+      });
     expect(revised.status).toBe(200);
     expect(revised.body).toMatchObject({ currentRevision: 2, acknowledged: false, version: 3 });
     expect(revised.body.revisions).toHaveLength(2);
     expect(revised.body.acknowledgements).toHaveLength(1);
     expect(await OutboxModel.countDocuments({ type: 'notice.revised' })).toBe(1);
 
-    const stale = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 });
+    const stale = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 });
     expect(stale.status).toBe(409);
-    const ok = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 2 });
+    const ok = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 2 });
     expect(ok.body.acknowledged).toBe(true);
   });
 
   it('treats a revision with no real change as a no-op', async () => {
     const grant = await signIn(env, SEED.users.grant.email);
-    const res = await grant.agent.patch(`/api/notices/${k3}`).set(writeHeaders(grant)).send({ baseVersion: 2, product: 'Spirotetramat 100 SC' });
+    const res = await grant.agent
+      .patch(`/api/notices/${k3}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 2, product: 'Spirotetramat 100 SC' });
     expect(res.body).toMatchObject({ currentRevision: 1, version: 2 });
   });
 
@@ -176,7 +241,10 @@ describe('acknowledging, revising and cancelling', () => {
   it('cancels at any time, keeps history and then refuses further changes', async () => {
     env.clock.advance(8 * 24 * 3_600_000 - 3_600_000); // one hour before the spray
     const grant = await signIn(env, SEED.users.grant.email);
-    const cancelled = await grant.agent.post(`/api/notices/${k3}/cancel`).set(writeHeaders(grant)).send({ baseVersion: 2 });
+    const cancelled = await grant.agent
+      .post(`/api/notices/${k3}/cancel`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 2 });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.state).toBe('cancelled');
     expect(cancelled.body.revisions).toHaveLength(1);
@@ -185,10 +253,17 @@ describe('acknowledging, revising and cancelling', () => {
     const seen = await aroha.agent.get(`/api/notices/${k3}`).expect(200);
     expect(seen.body.state).toBe('cancelled');
 
-    const edit = await grant.agent.patch(`/api/notices/${k3}`).set(writeHeaders(grant)).send({ baseVersion: 3, product: 'Copper' });
+    const edit = await grant.agent
+      .patch(`/api/notices/${k3}`)
+      .set(writeHeaders(grant))
+      .send({ baseVersion: 3, product: 'Copper' });
     expect(edit.status).toBe(409);
     expect(edit.body.error.code).toBe('invalid_transition');
-    await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 }).expect(409);
+    await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 })
+      .expect(409);
   });
 
   it("hides another orchard business's notices", async () => {
@@ -200,7 +275,14 @@ describe('acknowledging, revising and cancelling', () => {
   it('reports history newest first', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
     env.clock.advance(60_000);
-    const res = await aroha.agent.post(`/api/notices/${k3}/acknowledge`).set(writeHeaders(aroha)).send({ revision: 1 });
-    expect(res.body.history.map((h: { type: string }) => h.type)).toEqual(['acknowledged', 'published', 'created']);
+    const res = await aroha.agent
+      .post(`/api/notices/${k3}/acknowledge`)
+      .set(writeHeaders(aroha))
+      .send({ revision: 1 });
+    expect(res.body.history.map((h: { type: string }) => h.type)).toEqual([
+      'acknowledged',
+      'published',
+      'created',
+    ]);
   });
 });

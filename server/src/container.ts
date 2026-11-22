@@ -13,8 +13,18 @@ export function createServices() {
   const events = new OutboxPublisher();
   return {
     orchards,
-    placements: new PlacementService(new PlacementRepository(orchards), orchards, new IdempotencyStore(), events),
-    notices: new NoticeService(new NoticeRepository(), orchards, events, new MinimumLeadTimePolicy()),
+    placements: new PlacementService(
+      new PlacementRepository(orchards),
+      orchards,
+      new IdempotencyStore(),
+      events,
+    ),
+    notices: new NoticeService(
+      new NoticeRepository(),
+      orchards,
+      events,
+      new MinimumLeadTimePolicy(),
+    ),
   };
 }
 

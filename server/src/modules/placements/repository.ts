@@ -1,9 +1,12 @@
-import { MAX_PLACEMENTS_LISTED, type PlacementDto, type PlacementListQuery } from '@hivesync/shared';
+import {
+  MAX_PLACEMENTS_LISTED,
+  type PlacementDto,
+  type PlacementListQuery,
+} from '@hivesync/shared';
 import type { ClientSession } from 'mongoose';
 import type { OrchardRepository } from '../orchards/repository.js';
 import type { UserDoc } from '../users/model.js';
 import { PlacementModel, type Placement } from './model.js';
-
 
 export type PlacementRecord = Placement & { _id: string; createdAt: Date; updatedAt: Date };
 export type NewPlacement = Omit<Placement, 'createdAt' | 'updatedAt'> & { _id: string };
@@ -24,11 +27,18 @@ export class PlacementRepository {
     if (query.blockId) filter.blockId = query.blockId;
     if (query.status === 'active') filter.collectedOn = null;
     if (query.status === 'collected') filter.collectedOn = { $ne: null };
-    return PlacementModel.find(filter).sort({ removeBy: 1, _id: 1 }).limit(MAX_PLACEMENTS_LISTED).lean<PlacementRecord[]>();
+    return PlacementModel.find(filter)
+      .sort({ removeBy: 1, _id: 1 })
+      .limit(MAX_PLACEMENTS_LISTED)
+      .lean<PlacementRecord[]>();
   }
 
   async findVisible(user: UserDoc, id: string) {
-    return PlacementModel.findOne({ _id: id, ...(await this.readScope(user)), deletedAt: null }).lean<PlacementRecord>();
+    return PlacementModel.findOne({
+      _id: id,
+      ...(await this.readScope(user)),
+      deletedAt: null,
+    }).lean<PlacementRecord>();
   }
 
   /** Any record with this id, including deleted ones and other businesses' (to detect id collisions). */
@@ -37,7 +47,11 @@ export class PlacementRepository {
   }
 
   findOwnedActive(user: UserDoc, id: string, session: ClientSession) {
-    return PlacementModel.findOne({ _id: id, pollinatorBusinessId: user.businessId, deletedAt: null })
+    return PlacementModel.findOne({
+      _id: id,
+      pollinatorBusinessId: user.businessId,
+      deletedAt: null,
+    })
       .session(session)
       .lean<PlacementRecord>();
   }
@@ -48,7 +62,13 @@ export class PlacementRepository {
   }
 
   /** Applies a change only if the stored version still equals baseVersion, so no update is lost. */
-  updateIfVersion(user: UserDoc, id: string, baseVersion: number, set: Record<string, unknown>, session: ClientSession) {
+  updateIfVersion(
+    user: UserDoc,
+    id: string,
+    baseVersion: number,
+    set: Record<string, unknown>,
+    session: ClientSession,
+  ) {
     return PlacementModel.findOneAndUpdate(
       { _id: id, pollinatorBusinessId: user.businessId, deletedAt: null, version: baseVersion },
       { $set: { ...set, updatedBy: user._id }, $inc: { version: 1 } },

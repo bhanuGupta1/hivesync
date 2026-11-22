@@ -14,7 +14,10 @@ export function retryDelayMs(attempts: number) {
 }
 
 /** Claims due outbox events one at a time and delivers them. Returns how many it processed. */
-export async function deliverDueEvents(deps: { sender: PushSender; clock: Clock; logger: Logger }, limit = 20) {
+export async function deliverDueEvents(
+  deps: { sender: PushSender; clock: Clock; logger: Logger },
+  limit = 20,
+) {
   let processed = 0;
   for (; processed < limit; processed++) {
     const now = deps.clock.now();
@@ -31,19 +34,32 @@ export async function deliverDueEvents(deps: { sender: PushSender; clock: Clock;
     if (!event) break;
 
     try {
-      const handler = handlers[event.type as EventType] as (p: unknown) => ReturnType<(typeof handlers)[EventType]>;
+      const handler = handlers[event.type as EventType] as (
+        p: unknown,
+      ) => ReturnType<(typeof handlers)[EventType]>;
       const delivery = await handler(event.payload);
       if (delivery && deps.sender.enabled && delivery.userIds.length > 0) {
-        const subscriptions = await PushSubscriptionModel.find({ userId: { $in: delivery.userIds } }).lean();
+        const subscriptions = await PushSubscriptionModel.find({
+          userId: { $in: delivery.userIds },
+        }).lean();
         for (const sub of subscriptions) {
           if (!sub.keys) continue;
-          const outcome = await deps.sender.send({ endpoint: sub.endpoint, keys: sub.keys }, delivery.message);
+          const outcome = await deps.sender.send(
+            { endpoint: sub.endpoint, keys: sub.keys },
+            delivery.message,
+          );
           if (outcome === 'gone') await PushSubscriptionModel.deleteOne({ _id: sub._id });
         }
       }
-      await OutboxModel.updateOne({ _id: event._id }, { $set: { sentAt: deps.clock.now(), lockedUntil: null, lastError: null } });
+      await OutboxModel.updateOne(
+        { _id: event._id },
+        { $set: { sentAt: deps.clock.now(), lockedUntil: null, lastError: null } },
+      );
     } catch (err) {
-      deps.logger.warn({ err, eventId: event.id, type: event.type }, 'notification delivery failed');
+      deps.logger.warn(
+        { err, eventId: event.id, type: event.type },
+        'notification delivery failed',
+      );
       await OutboxModel.updateOne(
         { _id: event._id },
         {
@@ -59,7 +75,10 @@ export async function deliverDueEvents(deps: { sender: PushSender; clock: Clock;
   return processed;
 }
 
-export function startNotificationWorker(deps: { sender: PushSender; clock: Clock; logger: Logger }, intervalMs = 2000) {
+export function startNotificationWorker(
+  deps: { sender: PushSender; clock: Clock; logger: Logger },
+  intervalMs = 2000,
+) {
   let running = false;
   const timer = setInterval(async () => {
     if (running) return;

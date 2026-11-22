@@ -5,7 +5,10 @@ import { CLIENT_ORIGIN, FakeGoogle, SEED, signIn, useTestEnv, writeHeaders } fro
 
 const env = useTestEnv();
 
-async function googleSignIn(identity: { sub: string; email: string; emailVerified?: boolean }, nonceOverride?: string) {
+async function googleSignIn(
+  identity: { sub: string; email: string; emailVerified?: boolean },
+  nonceOverride?: string,
+) {
   const agent = request.agent(env.app);
   const nonceRes = await agent.get('/api/auth/nonce').expect(200);
   const nonce = nonceOverride ?? (nonceRes.body.nonce as string);
@@ -18,9 +21,16 @@ async function googleSignIn(identity: { sub: string; email: string; emailVerifie
 
 describe('Google sign-in', () => {
   it('signs in a pre-registered user and links their Google account', async () => {
-    const { agent, res } = await googleSignIn({ sub: 'google-aroha', email: SEED.users.aroha.email });
+    const { agent, res } = await googleSignIn({
+      sub: 'google-aroha',
+      email: SEED.users.aroha.email,
+    });
     expect(res.status).toBe(200);
-    expect(res.body.user).toMatchObject({ name: 'Aroha Ngata', role: 'beekeeper', businessName: 'Kauri Pollination Ltd' });
+    expect(res.body.user).toMatchObject({
+      name: 'Aroha Ngata',
+      role: 'beekeeper',
+      businessName: 'Kauri Pollination Ltd',
+    });
     expect(res.body.csrfToken).toEqual(expect.any(String));
     expect(String(res.headers['set-cookie'])).toMatch(/hs_session=.*HttpOnly/i);
 
@@ -50,12 +60,19 @@ describe('Google sign-in', () => {
   });
 
   it('refuses unverified Google emails', async () => {
-    const { res } = await googleSignIn({ sub: 'x', email: SEED.users.aroha.email, emailVerified: false });
+    const { res } = await googleSignIn({
+      sub: 'x',
+      email: SEED.users.aroha.email,
+      emailVerified: false,
+    });
     expect(res.status).toBe(403);
   });
 
   it('refuses a token whose nonce does not match this browser (login CSRF)', async () => {
-    const { res } = await googleSignIn({ sub: 'google-aroha', email: SEED.users.aroha.email }, 'someone-elses-nonce');
+    const { res } = await googleSignIn(
+      { sub: 'google-aroha', email: SEED.users.aroha.email },
+      'someone-elses-nonce',
+    );
     expect(res.status).toBe(400);
   });
 
@@ -63,7 +80,9 @@ describe('Google sign-in', () => {
     const res = await request(env.app)
       .post('/api/auth/google')
       .set('Origin', CLIENT_ORIGIN)
-      .send({ credential: FakeGoogle.credential({ sub: 'g', email: SEED.users.aroha.email, nonce: 'n' }) });
+      .send({
+        credential: FakeGoogle.credential({ sub: 'g', email: SEED.users.aroha.email, nonce: 'n' }),
+      });
     expect(res.status).toBe(400);
   });
 
@@ -74,7 +93,13 @@ describe('Google sign-in', () => {
     const res = await agent
       .post('/api/auth/google')
       .set('Origin', CLIENT_ORIGIN)
-      .send({ credential: FakeGoogle.credential({ sub: 'g', email: SEED.users.aroha.email, nonce: body.nonce }) });
+      .send({
+        credential: FakeGoogle.credential({
+          sub: 'g',
+          email: SEED.users.aroha.email,
+          nonce: body.nonce,
+        }),
+      });
     expect(res.status).toBe(400);
   });
 
@@ -103,7 +128,9 @@ describe('sessions', () => {
   });
 
   it('rejects a tampered session token', async () => {
-    const res = await request(env.app).get('/api/placements').set('Cookie', 'hs_session=eyJhbGciOiJub25lIn0.e30.');
+    const res = await request(env.app)
+      .get('/api/placements')
+      .set('Cookie', 'hs_session=eyJhbGciOiJub25lIn0.e30.');
     expect(res.status).toBe(401);
   });
 
@@ -129,7 +156,10 @@ describe('sessions', () => {
 
   it('rejects writes without the CSRF token', async () => {
     const session = await signIn(env, SEED.users.aroha.email);
-    const res = await session.agent.patch('/api/me').set('Origin', CLIENT_ORIGIN).send({ onboarded: true });
+    const res = await session.agent
+      .patch('/api/me')
+      .set('Origin', CLIENT_ORIGIN)
+      .send({ onboarded: true });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('csrf_failed');
   });
@@ -137,16 +167,27 @@ describe('sessions', () => {
   it("rejects another session's CSRF token", async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
     const grant = await signIn(env, SEED.users.grant.email);
-    const res = await aroha.agent.patch('/api/me').set(writeHeaders(grant)).send({ onboarded: true });
+    const res = await aroha.agent
+      .patch('/api/me')
+      .set(writeHeaders(grant))
+      .send({ onboarded: true });
     expect(res.status).toBe(403);
   });
 
   it('records onboarding once', async () => {
     const session = await signIn(env, SEED.users.aroha.email);
-    const first = await session.agent.patch('/api/me').set(writeHeaders(session)).send({ onboarded: true }).expect(200);
+    const first = await session.agent
+      .patch('/api/me')
+      .set(writeHeaders(session))
+      .send({ onboarded: true })
+      .expect(200);
     expect(first.body.onboardedAt).toEqual(expect.any(String));
     env.clock.advance(60_000);
-    const second = await session.agent.patch('/api/me').set(writeHeaders(session)).send({ onboarded: true }).expect(200);
+    const second = await session.agent
+      .patch('/api/me')
+      .set(writeHeaders(session))
+      .send({ onboarded: true })
+      .expect(200);
     expect(second.body.onboardedAt).toBe(first.body.onboardedAt);
   });
 });

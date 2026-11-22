@@ -22,7 +22,11 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
       error = new HttpError(500, 'internal', 'Something went wrong on our side');
     }
     res.status(error.status).json({
-      error: { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) },
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details === undefined ? {} : { details: error.details }),
+      },
     });
   };
 }

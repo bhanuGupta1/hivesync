@@ -13,7 +13,11 @@ const KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
 
 export function requireIdempotencyKey(value: string | undefined) {
   if (!value || !KEY_PATTERN.test(value)) {
-    throw new HttpError(400, 'bad_request', 'Idempotency-Key header is required (8-100 letters, digits, - or _)');
+    throw new HttpError(
+      400,
+      'bad_request',
+      'Idempotency-Key header is required (8-100 letters, digits, - or _)',
+    );
   }
   return value;
 }
@@ -31,7 +35,9 @@ function canonical(value: unknown): string {
 }
 
 export function fingerprint(method: string, path: string, body: unknown) {
-  return createHash('sha256').update(`${method} ${path} ${canonical(body)}`).digest('hex');
+  return createHash('sha256')
+    .update(`${method} ${path} ${canonical(body)}`)
+    .digest('hex');
 }
 
 function isDuplicateKey(err: unknown) {
@@ -58,7 +64,15 @@ export class IdempotencyStore {
       const result = await mongoose.connection.transaction(async (session) => {
         const outcome = await mutation(session);
         await OperationModel.create(
-          [{ userId: user._id, key, fingerprint: print, status: outcome.status, response: outcome.body }],
+          [
+            {
+              userId: user._id,
+              key,
+              fingerprint: print,
+              status: outcome.status,
+              response: outcome.body,
+            },
+          ],
           { session },
         );
         return outcome;
@@ -78,7 +92,11 @@ export class IdempotencyStore {
     const op = await OperationModel.findOne({ userId: user._id, key }).lean();
     if (!op) return null;
     if (op.fingerprint !== print) {
-      throw new HttpError(409, 'idempotency_mismatch', 'This change was already sent with different details');
+      throw new HttpError(
+        409,
+        'idempotency_mismatch',
+        'This change was already sent with different details',
+      );
     }
     return { status: op.status, body: op.response as T, replayed: true };
   }
