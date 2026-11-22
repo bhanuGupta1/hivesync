@@ -23,6 +23,7 @@ function fakeServer() {
   const seen = new Map<string, { body: string; result: PlacementDto }>();
   const calls: { method: string; id: string; key: string; body: unknown }[] = [];
   let failNext: Error | null = null;
+  let loseNext = false;
 
   const once = (key: string, body: unknown, run: () => PlacementDto) => {
     const prior = seen.get(key);
@@ -72,7 +73,7 @@ function fakeServer() {
     async update(id: string, body: unknown, key: string) {
       calls.push({ method: 'PATCH', id, key, body });
       if (failNext) throw ((e) => ((failNext = null), e))(failNext);
-      return once(key, body, () => {
+      const result = once(key, body, () => {
         const { baseVersion, ...changes } = body as { baseVersion: number };
         const current = records.get(id)!;
         if (current.version !== baseVersion) throw conflict(id);
@@ -80,6 +81,11 @@ function fakeServer() {
         records.set(id, next);
         return next;
       });
+      if (loseNext) {
+        loseNext = false;
+        throw new NetworkError();
+      }
+      return result;
     },
     async remove(id: string, baseVersion: number, key: string) {
       calls.push({ method: 'DELETE', id, key, body: { baseVersion } });
@@ -97,6 +103,8 @@ function fakeServer() {
     records,
     calls,
     failNextWith: (e: Error) => (failNext = e),
+    /** The server applies the next update, but the answer never reaches the phone. */
+    loseNextResponse: () => (loseNext = true),
   };
 }
 
@@ -166,22 +174,24 @@ describe('SyncEngine', () => {
     expect(engine.getStatus()).toBe('idle');
   });
 
-  it('retries a lost request with exactly the same key and body', async () => {
+  it('retries a lost response with the same key and body, and the server applies it once', async () => {
     const { store, server, engine } = await setup();
     const id = await store.create(input);
     await engine.sync();
     await store.update(id, { hiveCount: 9 });
-    server.failNextWith(new NetworkError());
+    server.loseNextResponse();
     await engine.sync();
     expect(engine.getStatus()).toBe('offline');
     expect(await store.counts()).toMatchObject({ pending: 1 });
+    // The server did apply it; only the phone doesn't know yet.
+    expect(server.records.get(id)).toMatchObject({ hiveCount: 9, version: 2 });
 
-    // Meanwhile the confirmed copy moved on; the retry must still send the frozen request.
     await engine.sync();
     const patches = server.calls.filter((c) => c.method === 'PATCH');
     expect(patches).toHaveLength(2);
     expect(patches[1]).toEqual(patches[0]);
-    expect(await store.get(id)).toMatchObject({ hiveCount: 9, sync: 'synced' });
+    expect(server.records.get(id)).toMatchObject({ version: 2 });
+    expect(await store.get(id)).toMatchObject({ hiveCount: 9, version: 2, sync: 'synced' });
   });
 
   it('pauses a conflicted placement, carries on with others, and reapplies on request', async () => {

@@ -11,7 +11,7 @@ import '../placements/placements.css';
 /** The signed-in account and sign-out (which also clears this user's data from the device). */
 export function SettingsPage() {
   const user = useUser();
-  const { signOut, client } = useAuth();
+  const { signOut, client, ensureConfirmed } = useAuth();
   const { erase } = useData();
   const { pending, conflicts, failed } = useSyncSummary();
   const unsynced = pending + conflicts + failed;
@@ -25,6 +25,7 @@ export function SettingsPage() {
     try {
       // Stop this device's notifications while the session can still tell the server. The browser
       // side goes even without signal, and the server forgets an endpoint the first time it fails.
+      await ensureConfirmed();
       await disablePush(client).catch(() => {});
       // Saved data is only erased after the server has ended the session.
       await signOut(erase);

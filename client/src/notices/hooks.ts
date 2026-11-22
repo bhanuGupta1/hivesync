@@ -31,6 +31,7 @@ export function useNotices(): NoticeSnapshot | null | undefined {
  */
 export function useNoticeRefresh() {
   const { notices } = useData();
+  const { refresh: checkSession } = useAuth();
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -43,7 +44,10 @@ export function useNoticeRefresh() {
           setError(null);
         },
         (err: unknown) => {
-          if (active) setError(noticeErrorMessage(err));
+          if (!active) return;
+          // The session ended: re-checking it shows the sign-in screen, as for placements.
+          if (err instanceof ApiRequestError && err.status === 401) void checkSession();
+          else setError(noticeErrorMessage(err));
         },
       );
     run();
@@ -59,7 +63,7 @@ export function useNoticeRefresh() {
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
     };
-  }, [notices]);
+  }, [notices, checkSession]);
   return { offline, error };
 }
 
