@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { baseVersionSchema, calendarDateSchema, objectIdSchema } from './common.js';
+import { baseVersionSchema, calendarDateSchema, instantSchema, objectIdSchema } from './common.js';
 
 export const MAX_HIVES_PER_PLACEMENT = 500;
 
@@ -67,6 +67,8 @@ export const placementListQuerySchema = z.strictObject({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}~[A-Za-z0-9-]{1,64}$/, 'Invalid page cursor')
     .optional(),
+  /** Only placements changed at or after this time (an ISO timestamp). */
+  changedSince: instantSchema.optional(),
 });
 export type PlacementListQuery = z.infer<typeof placementListQuerySchema>;
 
