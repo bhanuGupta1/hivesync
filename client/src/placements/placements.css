@@ -9,7 +9,9 @@
 .placement-list {
   display: grid;
   gap: var(--space-3);
-  margin: 0;
+  /* Top margin left to .stack, so these keep their gap from what comes before. */
+  margin-inline: 0;
+  margin-bottom: 0;
   padding: 0;
   list-style: none;
 }
@@ -115,7 +117,9 @@
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: var(--space-2) var(--space-4);
-  margin: 0;
+  /* Top margin left to .stack, so these keep their gap from what comes before. */
+  margin-inline: 0;
+  margin-bottom: 0;
 }
 .detail-grid dt {
   font-weight: 700;
