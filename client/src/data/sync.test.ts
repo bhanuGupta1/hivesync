@@ -160,3 +160,83 @@ describe('SyncEngine', () => {
     await engine.sync();
 
     expect(server.calls.map((c) => c.method)).toEqual(['PUT', 'PATCH']);
+    expect(server.calls[1]!.body).toEqual({ hiveCount: 12, baseVersion: 1 });
+    expect(await store.get(id)).toMatchObject({ hiveCount: 12, version: 2, sync: 'synced' });
+    expect(await store.counts()).toEqual({ pending: 0, conflicts: 0, failed: 0 });
+    expect(engine.getStatus()).toBe('idle');
+  });
+
+  it('retries a lost request with exactly the same key and body', async () => {
+    const { store, server, engine } = await setup();
+    const id = await store.create(input);
+    await engine.sync();
+    await store.update(id, { hiveCount: 9 });
+    server.failNextWith(new NetworkError());
+    await engine.sync();
+    expect(engine.getStatus()).toBe('offline');
+    expect(await store.counts()).toMatchObject({ pending: 1 });
+
+    // Meanwhile the confirmed copy moved on; the retry must still send the frozen request.
+    await engine.sync();
+    const patches = server.calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(patches[1]).toEqual(patches[0]);
+    expect(await store.get(id)).toMatchObject({ hiveCount: 9, sync: 'synced' });
+  });
+
+  it('pauses a conflicted placement, carries on with others, and reapplies on request', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    const b = await store.create({ ...input, blockId: BLOCK_K2 });
+    await engine.sync();
+    // Someone else changes A on the server.
+    server.records.set(a, { ...server.records.get(a)!, hiveCount: 20, version: 2 });
+
+    await store.update(a, { hiveCount: 10 });
+    await store.update(a, { removeBy: '2026-11-25' });
+    await store.update(b, { hiveCount: 6 });
+    await engine.sync();
+
+    const viewA = await store.get(a);
+    expect(viewA).toMatchObject({ sync: 'conflict', hiveCount: 10 });
+    expect(viewA?.serverCopy).toMatchObject({ hiveCount: 20, version: 2 });
+    expect(await store.get(b)).toMatchObject({ hiveCount: 6, sync: 'synced' });
+    // The second change to A waited behind the conflict.
+    expect(server.calls.filter((c) => c.id === a && c.method === 'PATCH')).toHaveLength(1);
+
+    const conflictKey = server.calls.find((c) => c.id === a && c.method === 'PATCH')!.key;
+    await store.reapply(a);
+    await engine.sync();
+    const retried = server.calls.filter((c) => c.id === a && c.method === 'PATCH').slice(1);
+    expect(retried[0]!.key).not.toBe(conflictKey);
+    expect(retried[0]!.body).toEqual({ hiveCount: 10, baseVersion: 2 });
+    expect(await store.get(a)).toMatchObject({
+      hiveCount: 10,
+      removeBy: '2026-11-25',
+      sync: 'synced',
+      version: 4,
+    });
+  });
+
+  it('keeps the server version when asked, dropping the paused changes', async () => {
+    const { store, server, engine } = await setup();
+    const a = await store.create(input);
+    await engine.sync();
+    server.records.set(a, { ...server.records.get(a)!, hiveCount: 20, version: 2 });
+    await store.update(a, { hiveCount: 10 });
+    await engine.sync();
+
+    await store.keepServerVersion(a);
+    await engine.sync();
+    expect(await store.get(a)).toMatchObject({ hiveCount: 20, sync: 'synced' });
+    expect(await store.counts()).toEqual({ pending: 0, conflicts: 0, failed: 0 });
+  });
+
+  it('pauses everything when the session has ended, keeping the changes', async () => {
+    const { store, server, engine } = await setup();
+    await store.create(input);
+    server.failNextWith(new ApiRequestError(401, 'unauthenticated', 'Please sign in'));
+    await engine.sync();
+    expect(engine.getStatus()).toBe('needsSignIn');
+    expect(await store.counts()).toMatchObject({ pending: 1 });
+  });
