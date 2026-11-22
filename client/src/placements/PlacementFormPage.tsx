@@ -74,3 +74,80 @@ function PlacementForm({ existing }: { existing: LocalPlacement | null }) {
 
   // Take keyboard and screen-reader users straight to the first problem.
   useEffect(() => {
+    const first = Object.keys(errors)[0];
+    if (first) document.getElementById(`${formId}-${first}`)?.focus();
+  }, [errors, formId]);
+
+  if (snapshot === undefined) return <p role="status">Loading orchards…</p>;
+  if (orchards.length === 0) {
+    return (
+      <EmptyState
+        title="No orchards on this phone yet"
+        action={
+          <Link className="btn btn-primary" to="/hives">
+            Back to hives
+          </Link>
+        }
+      >
+        Open HiveSync once with signal so it can download the orchards your business works on.
+      </EmptyState>
+    );
+  }
+
+  const step = (by: number) => {
+    const n = Number.parseInt(values.hiveCount, 10);
+    const next = Math.min(MAX_HIVES_PER_PLACEMENT, Math.max(1, (Number.isFinite(n) ? n : 0) + by));
+    set('hiveCount')(String(next));
+  };
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setErrors({});
+    setSaveError(null);
+    const hiveCount = Number(values.hiveCount);
+    try {
+      if (existing) {
+        const changes = {
+          blockId: values.blockId !== existing.blockId ? values.blockId : undefined,
+          hiveCount: hiveCount !== existing.hiveCount ? hiveCount : undefined,
+          placedOn: values.placedOn !== existing.placedOn ? values.placedOn : undefined,
+          removeBy: values.removeBy !== existing.removeBy ? values.removeBy : undefined,
+          notes: values.notes !== existing.notes ? values.notes : undefined,
+        };
+        if (Object.values(changes).some((v) => v !== undefined))
+          await store.update(existing.id, changes);
+        navigate(`/hives/${existing.id}`, { replace: true });
+      } else {
+        const newId = await store.create({
+          orchardId: values.orchardId,
+          blockId: values.blockId,
+          hiveCount,
+          placedOn: values.placedOn,
+          removeBy: values.removeBy,
+          notes: values.notes.trim() || undefined,
+        });
+        navigate(`/hives/${newId}`, { replace: true });
+      }
+    } catch (err) {
+      if (err instanceof PlacementInputError) {
+        setErrors(
+          Object.fromEntries(err.problems.map((p) => [p.path, friendly(p.path, p.message)])),
+        );
+      } else {
+        console.error(err);
+        setSaveError("This phone couldn't save that. Free up some storage space, then try again.");
+      }
+      setSaving(false);
+    }
+  };
+
+  const error = (field: string) =>
+    errors[field] && (
+      <p className="error" id={`${fieldId(field)}-error`}>
+        <WarningIcon size={20} /> {errors[field]}
+      </p>
+    );
+
+  return (
+    <div className="stack-lg">
