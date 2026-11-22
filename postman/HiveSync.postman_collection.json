@@ -1588,3 +1588,91 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Changing any part of a signed token breaks its HMAC."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected (401)', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b64url = (w) => CryptoJS.enc.Base64.stringify(w).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = { iss: 'hivesync-api', aud: 'hivesync-web', sub: '0000000000000000000000a1', jti: 'forged-session', iat: now, exp: now + 3600 };",
+                  "const head = enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc(claims);",
+                  "const sig = b64url(CryptoJS.HmacSHA256(head, 'secret'));",
+                  "const token = head + '.' + (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);",
+                  "pm.collectionVariables.set('forgedJwt', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NoSQL injection in the body signs nobody in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "A MongoDB operator in place of an email. Strict zod schemas only accept a real email string.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": {\n    \"$gt\": \"\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected by validation (422)', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is validation_failed', () => pm.expect(pm.response.json().error.code).to.eql('validation_failed'));",
+                  "pm.test('No session cookie issued', () => pm.expect(pm.response.headers.all().some((h) => h.key.toLowerCase() === 'set-cookie' && h.value.startsWith('hs_session=') && !h.value.startsWith('hs_session=;'))).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Extra fields are refused (no mass assignment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
