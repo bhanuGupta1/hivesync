@@ -214,16 +214,26 @@ export class NoticeService {
       if (!notice) throw notFound('Spray notice');
       assertAllowed(notice.state, 'acknowledge');
       if (notice.currentRevision !== revision) {
-        throw new HttpError(409, 'version_conflict', 'A newer revision of this notice exists. Please review it first.', {
-          current: await toNoticeDto(notice.toObject()),
-        });
+        throw new HttpError(
+          409,
+          'version_conflict',
+          'A newer revision of this notice exists. Please review it first.',
+          {
+            current: await toNoticeDto(notice.toObject()),
+          },
+        );
       }
       // Already acknowledged by this business: acknowledging again changes nothing.
       return toNoticeDto(notice.toObject());
     });
   }
 
-  private async loadOwned(user: UserDoc, id: string, baseVersion: number, session: ClientSession): Promise<NoticeDoc> {
+  private async loadOwned(
+    user: UserDoc,
+    id: string,
+    baseVersion: number,
+    session: ClientSession,
+  ): Promise<NoticeDoc> {
     const notice = await this.notices.findOwned(user, id, session);
     if (!notice) throw notFound('Spray notice');
     if (notice.version !== baseVersion) throw versionConflict(await toNoticeDto(notice.toObject()));
