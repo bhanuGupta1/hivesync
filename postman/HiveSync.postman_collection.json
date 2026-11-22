@@ -1853,3 +1853,91 @@
             "url": {
               "raw": "{{baseUrl}}/me",
               "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboarded\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is csrf_failed', () => pm.expect(pm.response.json().error.code).to.eql('csrf_failed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remember one of Aroha's placements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements"]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('Aroha has placements', () => pm.expect(list.length).to.be.above(0));",
+                  "pm.collectionVariables.set('arohaPlacementId', list[0].id);",
+                  "pm.collectionVariables.set('arohaVersion', list[0].version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write from another website is refused (Origin check)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
