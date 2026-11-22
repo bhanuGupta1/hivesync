@@ -1499,3 +1499,92 @@
           "event": [
             {
               "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected (401)', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b64url = (w) => CryptoJS.enc.Base64.stringify(w).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = { iss: 'hivesync-api', aud: 'hivesync-web', sub: '0000000000000000000000a1', jti: 'forged-session', iat: now, exp: now + 3600 };",
+                  "const token = enc({ alg: 'none', typ: 'JWT' }) + '.' + enc(claims) + '.';",
+                  "pm.collectionVariables.set('forgedJwt', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forged JWT signed with a guessed secret is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{forgedJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Correct format, issuer, audience and expiry, but signed with a guessed key."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejected (401)', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is unauthenticated', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b64url = (w) => CryptoJS.enc.Base64.stringify(w).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = { iss: 'hivesync-api', aud: 'hivesync-web', sub: '0000000000000000000000a1', jti: 'forged-session', iat: now, exp: now + 3600 };",
+                  "const head = enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc(claims);",
+                  "const token = head + '.' + b64url(CryptoJS.HmacSHA256(head, 'secret'));",
+                  "pm.collectionVariables.set('forgedJwt', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "JWT with a tampered signature is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "hs_session={{forgedJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
