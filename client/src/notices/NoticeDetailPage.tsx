@@ -239,3 +239,83 @@ function ManagerActions({ notice, orchard }: { notice: NoticeDto; orchard?: Orch
     await run(() => api.cancel(notice.id, notice.version));
     setConfirm(null);
   };
+  const deleteDraft = async () => {
+    if (await run(() => api.remove(notice.id, notice.version), notice.id)) {
+      navigate('/notices', { replace: true });
+    } else {
+      setConfirm(null);
+    }
+  };
+
+  return (
+    <section className="stack" aria-label="Actions">
+      {error && (
+        <p className="alert alert-danger" role="alert">
+          <WarningIcon /> {error}
+        </p>
+      )}
+      <div className="actions">
+        {draft ? (
+          <>
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => api.publish(notice.id, notice.version))}
+            >
+              {busy ? 'Sending…' : 'Send to beekeepers'}
+            </button>
+            <Link className="btn btn-secondary" to={`/notices/${notice.id}/edit`}>
+              Edit draft
+            </Link>
+            <button
+              className="btn btn-destructive"
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirm('delete')}
+            >
+              Delete draft
+            </button>
+          </>
+        ) : (
+          <>
+            <Link className="btn btn-secondary" to={`/notices/${notice.id}/edit`}>
+              Revise
+            </Link>
+            <button
+              className="btn btn-destructive"
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirm('cancel')}
+            >
+              Cancel spray
+            </button>
+          </>
+        )}
+      </div>
+      <ConfirmDialog
+        open={confirm === 'cancel'}
+        title="Cancel this spray?"
+        confirmLabel="Cancel spray"
+        busy={busy}
+        onConfirm={() => void cancelSpray()}
+        onCancel={() => setConfirm(null)}
+      >
+        <p>
+          The beekeepers on {orchard?.name ?? 'this orchard'} are told the spray is off. The notice
+          stays in the history.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirm === 'delete'}
+        title="Delete this draft?"
+        confirmLabel="Delete draft"
+        busy={busy}
+        onConfirm={() => void deleteDraft()}
+        onCancel={() => setConfirm(null)}
+      >
+        <p>It was never sent, so no beekeeper has seen it.</p>
+      </ConfirmDialog>
+    </section>
+  );
+}
