@@ -2294,3 +2294,91 @@
           },
           "event": [
             {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Rate-limit policy advertised', () => pm.expect(pm.response.headers.get('RateLimit-Policy') || '').to.include('600'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Sam (beekeeper)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/dev-login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "dev-login"]
+            },
+            "description": "Demo sign-in (development only). The session is an HttpOnly cookie; the CSRF token returned here is sent back on every write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sam@pukehina.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', s.csrfToken);",
+                  "pm.test('Signed in as Sam', () => pm.expect(s.user.name).to.include('Sam'));",
+                  "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another business cannot read Aroha's placement (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/placements/{{arohaPlacementId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["placements", "{{arohaPlacementId}}"]
+            },
+            "description": "Records outside your business behave as if they do not exist, so ids cannot be probed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Looks missing (404), not even \"forbidden\"', () => pm.response.to.have.status(404));",
+                  "pm.test('Error code is not_found', () => pm.expect(pm.response.json().error.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
