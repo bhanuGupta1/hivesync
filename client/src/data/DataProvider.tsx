@@ -63,3 +63,68 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // An engine stops before its database closes (unmount, user switch), so it never runs on a
   // closed handle or sends one user's changes with another user's session.
   useEffect(() => {
+    if (!parts) return;
+    return () => {
+      void parts.engine.dispose();
+    };
+  }, [parts]);
+
+  const confirmed = state.status === 'signedIn' && state.confirmed;
+  const syncNow = useCallback(async () => {
+    if (!parts) return;
+    await ensureConfirmed();
+    await parts.engine.sync();
+  }, [parts, ensureConfirmed]);
+
+  useEffect(() => {
+    if (!parts || !confirmed) return;
+    void parts.engine.sync();
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') void parts.engine.sync();
+    };
+    window.addEventListener('online', onReturn);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    // A change saved while online goes straight away. Syncs already running absorb the call, and
+    // a finished sync leaves nothing waiting, so this settles instead of looping.
+    const stopWatching = parts.store.subscribe(() => {
+      if (!navigator.onLine || parts.engine.getStatus() === 'syncing') return;
+      void parts.store.counts().then(({ pending }) => {
+        if (pending > 0) void parts.engine.sync();
+      });
+    });
+    return () => {
+      stopWatching();
+      window.removeEventListener('online', onReturn);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [parts, confirmed]);
+
+  // The server said the session ended mid-sync: re-check it, which shows the sign-in screen. The
+  // unsent changes stay in this user's database and go once they sign in again.
+  useEffect(() => {
+    if (!parts) return;
+    return parts.engine.subscribe(() => {
+      if (parts.engine.getStatus() === 'needsSignIn') void refresh();
+    });
+  }, [parts, refresh]);
+
+  const erase = useCallback(async () => {
+    // Stop sending first, then close and delete. Other tabs close on request, so this finishes.
+    await parts?.engine.dispose();
+    db?.close();
+    setDb(null);
+    await deleteLocalDb(user.id);
+  }, [parts, db, user.id]);
+
+  const value = useMemo(
+    () => (parts ? { ...parts, syncNow, erase } : null),
+    [parts, syncNow, erase],
+  );
+  if (!value) {
+    return (
+      <p className="visually-hidden" role="status">
+        Opening your saved data…
+      </p>
+    );
