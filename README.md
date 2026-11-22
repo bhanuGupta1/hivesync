@@ -12,12 +12,20 @@ Hive placement and spray notice Progressive Web App for orchard pollination. Bee
 Requirements: Node.js 22.12+, Docker (for MongoDB).
 
 ```
-npm install
+npm install                           # also builds packages/shared, which server and client import
 npm run db:up                         # MongoDB 8 single-node replica set on :27017
 cp server/.env.example server/.env    # then fill in the secrets
 npm run seed                          # demo businesses, orchards, users and placements
-npm run dev
 ```
+
+Then start the API and the client in two terminals (this works the same on Windows, macOS and Linux):
+
+```
+npm run dev --workspace server        # API on http://localhost:4000
+npm run dev --workspace client        # PWA on http://localhost:5173, proxying /api to the API
+```
+
+After changing anything in `packages/shared`, rebuild it with `npm run build --workspace packages/shared`.
 
 ## Tests
 
