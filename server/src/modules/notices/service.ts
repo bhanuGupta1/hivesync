@@ -99,7 +99,8 @@ export class NoticeService {
       const action = notice.state === 'published' ? 'revise' : 'edit';
       assertAllowed(notice.state, action);
 
-      if (input.blockId && !notice.orchardId.equals(input.blockId)) {
+      // Only a changed block needs checking against the orchard's blocks.
+      if (input.blockId && !notice.content.blockId.equals(input.blockId)) {
         const found = await this.orchards.findOwnedBlock(
           user,
           notice.orchardId.toString(),
