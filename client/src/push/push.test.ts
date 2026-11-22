@@ -32,7 +32,7 @@ function stubBrowser(permission: NotificationPermission) {
   });
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
-    value: { ready: Promise.resolve({ pushManager }) },
+    value: { getRegistration: vi.fn(async () => ({ pushManager })) },
   });
   return pushManager;
 }
@@ -96,6 +96,19 @@ describe('push notifications', () => {
     await enablePush(client);
     expect(left!.unsubscribe).toHaveBeenCalled();
     expect(pushManager.subscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('never waits forever when there is no service worker yet (sign-out must not hang)', async () => {
+    stubBrowser('granted');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: new Promise(() => {}), getRegistration: vi.fn(async () => undefined) },
+    });
+    const { client, calls } = fakeServer();
+    expect(await pushState()).toBe('off');
+    await disablePush(client);
+    expect(calls).toHaveLength(0);
+    await expect(enablePush(client)).rejects.toThrow('still setting up');
   });
 
   it('does not subscribe or call the server when permission is refused', async () => {

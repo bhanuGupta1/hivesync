@@ -7,9 +7,16 @@ export function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
+/**
+ * The service worker's registration, or undefined when there is none yet (the development server,
+ * or a first visit still installing). `serviceWorker.ready` would wait forever in that case.
+ */
+function registration() {
+  return navigator.serviceWorker.getRegistration();
+}
+
 async function currentSubscription() {
-  const registration = await navigator.serviceWorker.ready;
-  return registration.pushManager.getSubscription();
+  return (await registration())?.pushManager.getSubscription() ?? null;
 }
 
 /** Whether this device gets HiveSync notifications for the signed-in person. */
@@ -37,11 +44,14 @@ export async function enablePush(client: HttpClient): Promise<PushState> {
 
   const { publicKey } = await client.get<{ publicKey: string | null }>('/push/public-key');
   if (!publicKey) throw new Error('Notifications are not set up on this HiveSync server.');
-  const registration = await navigator.serviceWorker.ready;
+  const worker = await registration();
+  if (!worker) {
+    throw new Error('HiveSync is still setting up on this device. Reload it once, then try again.');
+  }
   // A subscription left on this phone by an earlier user is tied to their account on the server,
   // so always start a fresh one; the server drops the old endpoint the first time it fails.
-  await (await registration.pushManager.getSubscription())?.unsubscribe();
-  const subscription = await registration.pushManager.subscribe({
+  await (await worker.pushManager.getSubscription())?.unsubscribe();
+  const subscription = await worker.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: keyBytes(publicKey),
   });
