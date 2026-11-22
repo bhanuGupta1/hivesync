@@ -85,7 +85,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
                   "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
@@ -825,7 +827,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Grant', () => pm.expect(s.user.name).to.include('Grant'));",
                   "pm.test('Role is orchardManager', () => pm.expect(s.user.role).to.eql('orchardManager'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
@@ -1133,7 +1137,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
                   "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
@@ -1751,7 +1757,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
                   "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
@@ -2346,7 +2354,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Sam', () => pm.expect(s.user.name).to.include('Sam'));",
                   "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
@@ -2482,7 +2492,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Grant', () => pm.expect(s.user.name).to.include('Grant'));",
                   "pm.test('Role is orchardManager', () => pm.expect(s.user.role).to.eql('orchardManager'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
@@ -2589,7 +2601,9 @@
                   "pm.collectionVariables.set('csrfToken', s.csrfToken);",
                   "pm.test('Signed in as Aroha', () => pm.expect(s.user.name).to.include('Aroha'));",
                   "pm.test('Role is beekeeper', () => pm.expect(s.user.role).to.eql('beekeeper'));",
-                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);"
+                  "pm.test('Session cookie set (HttpOnly)', () => pm.expect(pm.cookies.has('hs_session')).to.be.true);",
+                  "const setCookie = pm.response.headers.all().filter((h) => h.key.toLowerCase() === 'set-cookie').map((h) => h.value).find((v) => v.startsWith('hs_session=')) || '';",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie.toLowerCase()).to.include('samesite=lax'); });"
                 ]
               }
             }
