@@ -3,6 +3,9 @@ import { AppShell } from './app/AppShell';
 import { useAuth } from './auth/AuthContext';
 import { DataProvider } from './data/DataProvider';
 import { SignInPage } from './auth/SignInPage';
+import { NoticeDetailPage } from './notices/NoticeDetailPage';
+import { NoticeFormPage } from './notices/NoticeFormPage';
+import { NoticesPage } from './notices/NoticesPage';
 import { EmptyState } from './pages/EmptyState';
 import { HomePage } from './pages/HomePage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -47,12 +50,12 @@ export function AppRoutes() {
         ) : (
           <Route path="orchards" element={<OrchardsPage />} />
         )}
-        <Route
-          path="notices"
-          element={
-            <EmptyState title="No spray notices yet">Spray notices will appear here.</EmptyState>
-          }
-        />
+        <Route path="notices">
+          <Route index element={<NoticesPage />} />
+          {!beekeeper && <Route path="new" element={<NoticeFormPage />} />}
+          <Route path=":id" element={<NoticeDetailPage />} />
+          {!beekeeper && <Route path=":id/edit" element={<NoticeFormPage />} />}
+        </Route>
         <Route path="settings" element={<SettingsPage />} />
         <Route
           path="*"
