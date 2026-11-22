@@ -169,7 +169,9 @@ describe('Spray notices', () => {
     renderAt(client, '/notices/new');
 
     await user.selectOptions(await screen.findByLabelText('Block being sprayed'), BLOCK);
-    expect(screen.getByLabelText('Pollination business to tell')).toHaveValue('64a0000000000000000000b1');
+    expect(screen.getByLabelText('Pollination business to tell')).toHaveValue(
+      '64a0000000000000000000b1',
+    );
     await user.type(screen.getByLabelText('Product'), 'Movento');
     fireEvent.change(screen.getByLabelText('Spraying starts'), {
       target: { value: '2026-12-01T06:00' },
