@@ -22,12 +22,13 @@ export class PlacementRepository {
   }
 
   async list(user: UserDoc, query: PlacementListQuery) {
-    const filter: Record<string, unknown> = { ...(await this.readScope(user)), deletedAt: null };
-    if (query.orchardId) filter.orchardId = query.orchardId;
-    if (query.blockId) filter.blockId = query.blockId;
-    if (query.status === 'active') filter.collectedOn = null;
-    if (query.status === 'collected') filter.collectedOn = { $ne: null };
-    return PlacementModel.find(filter)
+    const wanted: Record<string, unknown> = { deletedAt: null };
+    if (query.orchardId) wanted.orchardId = query.orchardId;
+    if (query.blockId) wanted.blockId = query.blockId;
+    if (query.status === 'active') wanted.collectedOn = null;
+    if (query.status === 'collected') wanted.collectedOn = { $ne: null };
+    // $and, not a merge: a filter may only narrow the caller's scope, never replace part of it.
+    return PlacementModel.find({ $and: [await this.readScope(user), wanted] })
       .sort({ removeBy: 1, _id: 1 })
       .limit(MAX_PLACEMENTS_LISTED)
       .lean<PlacementRecord[]>();
