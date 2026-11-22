@@ -95,33 +95,49 @@ export class PlacementService {
 
   async update(user: UserDoc, id: string, input: PlacementUpdate, request: MutationRequest) {
     const { baseVersion, ...changes } = input;
-    const result = await this.idempotency.runOnce<PlacementDto>(user, request.key, request.print, async (session) => {
-      const current = await this.placements.findOwnedActive(user, id, session);
-      if (!current) throw notFound('Placement');
-      const orchardId = current.orchardId.toString();
-      await this.requireAssignedBlock(user, orchardId, changes.blockId ?? current.blockId.toString());
-
-      const problems = placementDateProblems({
-        placedOn: changes.placedOn ?? current.placedOn,
-        removeBy: changes.removeBy ?? current.removeBy,
-        collectedOn: changes.collectedOn === undefined ? current.collectedOn : changes.collectedOn,
-      });
-      if (problems.length > 0) throw validationFailed(problems);
-
-      const updated = await this.placements.updateIfVersion(user, id, baseVersion, changes, session);
-      if (!updated) return this.conflict(user, id, session);
-
-      if (!current.collectedOn && updated.collectedOn) {
-        await this.events.publish(session, 'placement.collected', {
-          placementId: id,
+    const result = await this.idempotency.runOnce<PlacementDto>(
+      user,
+      request.key,
+      request.print,
+      async (session) => {
+        const current = await this.placements.findOwnedActive(user, id, session);
+        if (!current) throw notFound('Placement');
+        const orchardId = current.orchardId.toString();
+        await this.requireAssignedBlock(
+          user,
           orchardId,
-          blockId: updated.blockId.toString(),
-          hiveCount: updated.hiveCount,
-          actorId: user.id,
+          changes.blockId ?? current.blockId.toString(),
+        );
+
+        const problems = placementDateProblems({
+          placedOn: changes.placedOn ?? current.placedOn,
+          removeBy: changes.removeBy ?? current.removeBy,
+          collectedOn:
+            changes.collectedOn === undefined ? current.collectedOn : changes.collectedOn,
         });
-      }
-      return { status: 200, body: toPlacementDto(updated) };
-    });
+        if (problems.length > 0) throw validationFailed(problems);
+
+        const updated = await this.placements.updateIfVersion(
+          user,
+          id,
+          baseVersion,
+          changes,
+          session,
+        );
+        if (!updated) return this.conflict(user, id, session);
+
+        if (!current.collectedOn && updated.collectedOn) {
+          await this.events.publish(session, 'placement.collected', {
+            placementId: id,
+            orchardId,
+            blockId: updated.blockId.toString(),
+            hiveCount: updated.hiveCount,
+            actorId: user.id,
+          });
+        }
+        return { status: 200, body: toPlacementDto(updated) };
+      },
+    );
     return this.stillAssigned(user, result);
   }
 
