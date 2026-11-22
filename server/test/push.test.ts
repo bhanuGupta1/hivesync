@@ -37,6 +37,13 @@ describe('push subscriptions', () => {
     expect(res.body.error.code).toBe('forbidden');
   });
 
+  it('lets only one account claim a device when two register at once', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const sam = await signIn(env, SEED.users.sam.email);
+    const statuses = (await Promise.all([subscribe(aroha), subscribe(sam)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([201, 403]);
+  });
+
   it("only removes the caller's own subscription", async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
     const sam = await signIn(env, SEED.users.sam.email);
