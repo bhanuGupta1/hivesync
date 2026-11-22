@@ -6,7 +6,13 @@ import {
   type PlacementUpdate,
 } from '@hivesync/shared';
 import type { ClientSession, Types } from 'mongoose';
-import { forbidden, HttpError, notFound, validationFailed, versionConflict } from '../../lib/errors.js';
+import {
+  forbidden,
+  HttpError,
+  notFound,
+  validationFailed,
+  versionConflict,
+} from '../../lib/errors.js';
 import type { IdempotencyStore } from '../idempotency/service.js';
 import type { EventPublisher } from '../notifications/outbox.js';
 import type { OrchardRepository } from '../orchards/repository.js';
@@ -44,41 +50,46 @@ export class PlacementService {
 
   async create(user: UserDoc, id: string, input: PlacementCreate, request: MutationRequest) {
     await this.requireAssignedBlock(user, input.orchardId, input.blockId);
-    const result = await this.idempotency.runOnce<PlacementDto>(user, request.key, request.print, async (session) => {
-      const existing = await this.placements.findAnyById(id, session);
-      if (existing) {
-        if (existing.deletedAt || !existing.pollinatorBusinessId.equals(user.businessId)) {
-          throw new HttpError(409, 'version_conflict', 'A placement with this id already exists');
+    const result = await this.idempotency.runOnce<PlacementDto>(
+      user,
+      request.key,
+      request.print,
+      async (session) => {
+        const existing = await this.placements.findAnyById(id, session);
+        if (existing) {
+          if (existing.deletedAt || !existing.pollinatorBusinessId.equals(user.businessId)) {
+            throw new HttpError(409, 'version_conflict', 'A placement with this id already exists');
+          }
+          throw versionConflict(toPlacementDto(existing));
         }
-        throw versionConflict(toPlacementDto(existing));
-      }
-      const created = await this.placements.create(
-        {
-          _id: id,
-          orchardId: input.orchardId as unknown as Types.ObjectId,
-          blockId: input.blockId as unknown as Types.ObjectId,
-          pollinatorBusinessId: user.businessId,
+        const created = await this.placements.create(
+          {
+            _id: id,
+            orchardId: input.orchardId as unknown as Types.ObjectId,
+            blockId: input.blockId as unknown as Types.ObjectId,
+            pollinatorBusinessId: user.businessId,
+            hiveCount: input.hiveCount,
+            placedOn: input.placedOn,
+            removeBy: input.removeBy,
+            collectedOn: null,
+            notes: input.notes ?? '',
+            createdBy: user._id,
+            updatedBy: user._id,
+            version: 1,
+            deletedAt: null,
+          },
+          session,
+        );
+        await this.events.publish(session, 'placement.created', {
+          placementId: id,
+          orchardId: input.orchardId,
+          blockId: input.blockId,
           hiveCount: input.hiveCount,
-          placedOn: input.placedOn,
-          removeBy: input.removeBy,
-          collectedOn: null,
-          notes: input.notes ?? '',
-          createdBy: user._id,
-          updatedBy: user._id,
-          version: 1,
-          deletedAt: null,
-        },
-        session,
-      );
-      await this.events.publish(session, 'placement.created', {
-        placementId: id,
-        orchardId: input.orchardId,
-        blockId: input.blockId,
-        hiveCount: input.hiveCount,
-        actorId: user.id,
-      });
-      return { status: 201, body: toPlacementDto(created) };
-    });
+          actorId: user.id,
+        });
+        return { status: 201, body: toPlacementDto(created) };
+      },
+    );
     return this.stillAssigned(user, result);
   }
 
