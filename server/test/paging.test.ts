@@ -79,6 +79,18 @@ describe('Lists longer than one page', () => {
     expect(new Set(ids).size).toBe(expected);
   });
 
+  it('lists only placements changed since a time, for catching up after a long download', async () => {
+    const aroha = await signIn(env, SEED.users.aroha.email);
+    const all = (await aroha.agent.get('/api/placements?status=all')).body as { id: string }[];
+    const since = new Date();
+    await PlacementModel.updateOne({ _id: all[0]!.id }, { $set: { notes: 'moved hives' } });
+    const res = await aroha.agent.get(
+      `/api/placements?status=all&changedSince=${encodeURIComponent(since.toISOString())}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.map((p: { id: string }) => p.id)).toEqual([all[0]!.id]);
+  });
+
   it('refuses a malformed cursor', async () => {
     const aroha = await signIn(env, SEED.users.aroha.email);
     const res = await aroha.agent.get('/api/placements?after=%7B%22%24gt%22%3A1%7D');
