@@ -7,6 +7,16 @@ import { OutboxModel, type EventType } from './outboxModel.js';
 
 const LOCK_MS = 30_000;
 
+/** What may be logged about a failed send: push errors can carry the device endpoint and the push
+ * service's response headers, which should not reach the logs. */
+function pushFailure(err: unknown) {
+  const statusCode = (err as { statusCode?: unknown }).statusCode;
+  return {
+    statusCode: typeof statusCode === 'number' ? statusCode : undefined,
+    message: err instanceof Error ? err.message.slice(0, 200) : 'unknown error',
+  };
+}
+
 /** Another worker took the event over after this one's lease ran out: stop without recording. */
 class LostClaim extends Error {}
 const MAX_ATTEMPTS = 6;
@@ -78,7 +88,7 @@ export async function deliverDueEvents(
             if (err instanceof LostClaim) throw err;
             firstError ??= err;
             deps.logger.warn(
-              { err, eventId: event.id, subscriptionId: sub._id.toString() },
+              { failure: pushFailure(err), eventId: event.id, subscriptionId: sub._id.toString() },
               'push to one device failed',
             );
           }
@@ -97,7 +107,7 @@ export async function deliverDueEvents(
         continue;
       }
       deps.logger.warn(
-        { err, eventId: event.id, type: event.type },
+        { failure: pushFailure(err), eventId: event.id, type: event.type },
         'notification delivery failed',
       );
       await OutboxModel.updateOne(
