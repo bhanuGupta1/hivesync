@@ -79,3 +79,84 @@ function NoticeForm({ existing, orchards }: { existing?: NoticeDto; orchards: Or
   const { ensureConfirmed } = useAuth();
   const navigate = useNavigate();
   const formId = useId();
+  const [values, setValues] = useState<Values>(() =>
+    existing
+      ? {
+          orchardId: existing.orchardId,
+          blockId: existing.current.blockId,
+          recipientBusinessId: existing.recipientBusinessId,
+          product: existing.current.product,
+          plannedStart: isoToNzLocal(existing.current.plannedStart),
+          plannedEnd: isoToNzLocal(existing.current.plannedEnd),
+          beePrecautions: existing.current.beePrecautions,
+        }
+      : {
+          ...emptyValues,
+          ...(orchards.length === 1 ? forOrchard(orchards[0]!) : {}),
+        },
+  );
+  const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const first = Object.keys(errors)[0];
+    if (first) document.getElementById(`${formId}-${first}`)?.focus();
+  }, [errors, formId]);
+
+  const revising = existing?.state === 'published';
+  const orchard = orchards.find((o) => o.id === values.orchardId);
+  const set = (field: keyof Values) => (value: string) =>
+    setValues((v) => ({ ...v, [field]: value }));
+  const fieldId = (field: keyof Values) => `${formId}-${field}`;
+  const describedBy = (field: keyof Values, hint?: boolean) =>
+    [hint && `${fieldId(field)}-hint`, errors[field] && `${fieldId(field)}-error`]
+      .filter(Boolean)
+      .join(' ') || undefined;
+  const invalid = (field: keyof Values) => (errors[field] ? true : undefined);
+  const error = (field: keyof Values) =>
+    errors[field] && (
+      <p className="error" id={`${fieldId(field)}-error`}>
+        <WarningIcon size={20} /> {errors[field]}
+      </p>
+    );
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setErrors({});
+    setSaveError(null);
+
+    const content: NoticeContent = {
+      blockId: values.blockId,
+      product: values.product,
+      plannedStart: values.plannedStart && nzLocalToIso(values.plannedStart),
+      plannedEnd: values.plannedEnd && nzLocalToIso(values.plannedEnd),
+      beePrecautions: values.beePrecautions,
+    };
+    const parsed = existing
+      ? noticeUpdateSchema.safeParse({
+          baseVersion: existing.version,
+          ...changedFields(content, existing.current),
+        })
+      : noticeCreateSchema.safeParse({
+          orchardId: values.orchardId,
+          recipientBusinessId: values.recipientBusinessId,
+          ...content,
+        });
+    const problems: Partial<Record<keyof Values, string>> = {};
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0] as keyof Values;
+        problems[field] ??= (values[field] === '' && WHEN_EMPTY[field]) || issue.message;
+      }
+    }
+    if (
+      content.plannedStart &&
+      content.plannedEnd &&
+      Date.parse(content.plannedEnd) <= Date.parse(content.plannedStart)
+    ) {
+      problems.plannedEnd ??= 'Planned finish must be after the planned start';
+    }
+    if (!parsed.success || Object.keys(problems).length > 0) {
+      setErrors(problems);
+      return;
