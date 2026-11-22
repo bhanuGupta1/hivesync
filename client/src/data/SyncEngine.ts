@@ -62,3 +62,67 @@ export class SyncEngine {
    * (for example a change saved mid-sync) schedules one more run, so nothing is left behind.
    */
   sync(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    if (this.running) {
+      this.again = true;
+      return this.running;
+    }
+    this.running = (async () => {
+      do {
+        this.again = false;
+        await this.lock(this.lockName, () => this.run());
+      } while (this.again && !this.disposed && this.status === 'idle');
+    })().finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  /** Stops after the current request and waits for it, e.g. before erasing the data or switching user. */
+  async dispose() {
+    this.disposed = true;
+    await this.running?.catch(() => {});
+  }
+
+  private async run() {
+    if (this.disposed) return;
+    this.setStatus('syncing');
+    const stop = await this.replay();
+    if (stop) return this.setStatus(stop);
+    try {
+      const [placements, orchards] = await Promise.all([this.api.list(), this.api.orchards()]);
+      if (this.disposed) return;
+      await this.store.replaceServerCopies(placements, orchards);
+      this.setStatus('idle');
+    } catch (err) {
+      const stop = stopFor(err);
+      // A bug (not a network or server answer) must not hide behind "offline".
+      if (!stop && !(err instanceof ApiRequestError)) console.error('sync failed', err);
+      this.setStatus(stop ?? 'offline');
+    }
+  }
+
+  private async replay(): Promise<Stop | null> {
+    const held = new Set<string>();
+    for (const command of await this.store.queue()) {
+      if (this.disposed) return null;
+      if (held.has(command.placementId)) continue;
+      if (command.state === 'conflict' || command.state === 'failed') {
+        held.add(command.placementId);
+        continue;
+      }
+      const outcome = await this.send(command);
+      if (outcome === 'held') held.add(command.placementId);
+      else if (outcome !== 'done') return outcome;
+    }
+    return null;
+  }
+
+  private async send(command: PlacementCommand): Promise<Outcome> {
+    const sent = command.sent ?? (await this.freeze(command));
+    if (!sent) {
+      await this.store.markFailed(command, 'This placement is no longer on HiveSync.');
+      return 'held';
+    }
+    try {
+      let result: PlacementDto;
