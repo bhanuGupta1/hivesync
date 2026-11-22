@@ -142,15 +142,36 @@ export class PlacementService {
   }
 
   /** Soft delete for a placement entered by mistake (collections are recorded with update). */
-  async remove(user: UserDoc, id: string, baseVersion: number, request: MutationRequest, now: Date) {
-    const result = await this.idempotency.runOnce<PlacementDto>(user, request.key, request.print, async (session) => {
-      const current = await this.placements.findOwnedActive(user, id, session);
-      if (!current) throw notFound('Placement');
-      await this.requireAssignedBlock(user, current.orchardId.toString(), current.blockId.toString());
-      const deleted = await this.placements.updateIfVersion(user, id, baseVersion, { deletedAt: now }, session);
-      if (!deleted) return this.conflict(user, id, session);
-      return { status: 200, body: toPlacementDto(deleted) };
-    });
+  async remove(
+    user: UserDoc,
+    id: string,
+    baseVersion: number,
+    request: MutationRequest,
+    now: Date,
+  ) {
+    const result = await this.idempotency.runOnce<PlacementDto>(
+      user,
+      request.key,
+      request.print,
+      async (session) => {
+        const current = await this.placements.findOwnedActive(user, id, session);
+        if (!current) throw notFound('Placement');
+        await this.requireAssignedBlock(
+          user,
+          current.orchardId.toString(),
+          current.blockId.toString(),
+        );
+        const deleted = await this.placements.updateIfVersion(
+          user,
+          id,
+          baseVersion,
+          { deletedAt: now },
+          session,
+        );
+        if (!deleted) return this.conflict(user, id, session);
+        return { status: 200, body: toPlacementDto(deleted) };
+      },
+    );
     return this.stillAssigned(user, result);
   }
 
@@ -161,8 +182,12 @@ export class PlacementService {
   }
 
   /** A stored response is only replayed while the caller still works on that orchard block. */
-  private async stillAssigned<R extends { replayed: boolean; body: PlacementDto }>(user: UserDoc, result: R) {
-    if (result.replayed) await this.requireAssignedBlock(user, result.body.orchardId, result.body.blockId);
+  private async stillAssigned<R extends { replayed: boolean; body: PlacementDto }>(
+    user: UserDoc,
+    result: R,
+  ) {
+    if (result.replayed)
+      await this.requireAssignedBlock(user, result.body.orchardId, result.body.blockId);
     return result;
   }
 
