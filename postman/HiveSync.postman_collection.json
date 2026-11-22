@@ -2736,3 +2736,91 @@
                 ]
               }
             }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "idemKey",
+      "value": ""
+    },
+    {
+      "key": "placementId",
+      "value": ""
+    },
+    {
+      "key": "orchardId",
+      "value": ""
+    },
+    {
+      "key": "blockId",
+      "value": ""
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "removeBy",
+      "value": ""
+    },
+    {
+      "key": "mOrchardId",
+      "value": ""
+    },
+    {
+      "key": "mBlockId",
+      "value": ""
+    },
+    {
+      "key": "recipientId",
+      "value": ""
+    },
+    {
+      "key": "noticeId",
+      "value": ""
+    },
+    {
+      "key": "noticeVersion",
+      "value": ""
+    },
+    {
+      "key": "plannedStart",
+      "value": ""
+    },
+    {
+      "key": "plannedEnd",
+      "value": ""
+    },
+    {
+      "key": "lateNoticeId",
+      "value": ""
+    },
+    {
+      "key": "lateVersion",
+      "value": ""
+    },
+    {
+      "key": "forgedJwt",
+      "value": ""
+    },
+    {
+      "key": "arohaPlacementId",
+      "value": ""
+    },
+    {
+      "key": "arohaVersion",
+      "value": ""
+    },
+    {
+      "key": "arohaSession",
+      "value": ""
+    }
+  ]
+}
