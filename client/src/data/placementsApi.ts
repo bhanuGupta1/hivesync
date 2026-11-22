@@ -7,6 +7,8 @@ export class PlacementsApi {
 
   /** Every placement the caller may see (active and collected; removed ones are excluded). */
   async list() {
+    // A minute's margin for clock differences between this device and the server.
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
     const all: PlacementDto[] = [];
     for (let after = ''; ;) {
       const page = await this.client.get<PlacementDto[]>(
@@ -14,9 +16,21 @@ export class PlacementsApi {
       );
       all.push(...page);
       const last = page.at(-1);
-      if (page.length < MAX_PLACEMENTS_LISTED || !last) return all;
+      if (page.length < MAX_PLACEMENTS_LISTED || !last) break;
       after = `${last.removeBy}~${last.id}`;
     }
+    if (all.length < MAX_PLACEMENTS_LISTED) return all;
+    // A placement edited while later pages were read can move behind the cursor; fetch what
+    // changed since the download began and keep the newest version of each.
+    const byId = new Map(all.map((p) => [p.id, p]));
+    const changed = await this.client.get<PlacementDto[]>(
+      `/placements?status=all&changedSince=${encodeURIComponent(startedAt)}`,
+    );
+    for (const p of changed) {
+      const seen = byId.get(p.id);
+      if (!seen || p.version >= seen.version) byId.set(p.id, p);
+    }
+    return [...byId.values()];
   }
 
   /** Orchards and blocks in the caller's scope. */
