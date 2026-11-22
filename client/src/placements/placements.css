@@ -61,3 +61,66 @@
 .filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.filters .field {
+  min-width: 14rem;
+}
+
+.segmented {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.segmented legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: 700;
+}
+.segmented-option {
+  position: relative;
+}
+.segmented-option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.segmented-option span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 2px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-weight: 700;
+}
+.segmented-option input:checked + span {
+  border-color: var(--accent-700);
+  background: var(--accent-50);
+  color: var(--accent-700);
+}
+.segmented-option input:focus-visible + span {
+  outline: 3px solid var(--accent-700);
+  outline-offset: 2px;
+}
+
+/* Detail and form pages */
+.detail-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.detail-grid dt {
+  font-weight: 700;
+}
+.detail-grid dd {
+  margin: 0;
+}
+
