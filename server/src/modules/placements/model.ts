@@ -20,7 +20,8 @@ const placementSchema = new Schema(
   { timestamps: true },
 );
 
-placementSchema.index({ pollinatorBusinessId: 1, deletedAt: 1 });
+// Each list query: the caller's scope, then the remove-by order it is returned in.
+placementSchema.index({ pollinatorBusinessId: 1, deletedAt: 1, removeBy: 1 });
 placementSchema.index({ orchardId: 1, deletedAt: 1, removeBy: 1 });
 
 export type Placement = InferSchemaType<typeof placementSchema>;
