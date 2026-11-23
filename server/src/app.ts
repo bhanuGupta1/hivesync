@@ -71,6 +71,8 @@ export function createApp(ctx: AppContext) {
       exposedHeaders: ['Idempotent-Replayed', 'X-Request-Id'],
     }),
   );
+  // Before body parsing, so a rejected body (400, 413) is not cacheable either.
+  app.use('/api', noStore);
   app.use(express.json({ limit: '32kb' }));
   app.use(cookieParser());
 
@@ -94,7 +96,6 @@ export function createApp(ctx: AppContext) {
   });
 
   const api = Router();
-  api.use(noStore);
   api.use(checkOrigin(ctx.config.CLIENT_ORIGINS));
   api.get('/health', (_req, res) => {
     res.json({ status: 'ok', database: databaseReady() ? 'up' : 'down' });
