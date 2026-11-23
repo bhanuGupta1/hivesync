@@ -54,9 +54,12 @@ export interface OrchardDto {
 export const pushSubscriptionSchema = z.strictObject({
   endpoint: z.url().startsWith('https://', 'Push endpoints must use HTTPS'),
   expirationTime: z.number().nullable().optional(),
+  // Checked by shape so a broken subscription is refused here, not when encryption fails later:
+  // p256dh is an uncompressed P-256 point (65 bytes, so it starts with 0x04 = "B" in base64url)
+  // and auth is a 16-byte secret.
   keys: z.strictObject({
-    p256dh: z.string().min(1).max(200),
-    auth: z.string().min(1).max(100),
+    p256dh: z.string().regex(/^B[A-Za-z0-9_-]{86}=?$/, 'Invalid push key'),
+    auth: z.string().regex(/^[A-Za-z0-9_-]{22}(==)?$/, 'Invalid push key'),
   }),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
