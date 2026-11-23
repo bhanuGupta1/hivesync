@@ -48,8 +48,9 @@ const noticeSchema = new Schema(
   { timestamps: true },
 );
 
-noticeSchema.index({ orchardBusinessId: 1, state: 1 });
-noticeSchema.index({ recipientBusinessId: 1, state: 1 });
+// Each list query: the caller's business (and state), newest change first.
+noticeSchema.index({ orchardBusinessId: 1, state: 1, updatedAt: -1 });
+noticeSchema.index({ recipientBusinessId: 1, state: 1, updatedAt: -1 });
 
 export type Notice = InferSchemaType<typeof noticeSchema>;
 export type NoticeDoc = HydratedDocument<Notice>;
