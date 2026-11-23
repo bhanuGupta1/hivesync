@@ -16,6 +16,8 @@ export interface NoticeSnapshot {
  */
 export class NoticeStore {
   private readonly listeners = new Set<() => void>();
+  /** Drafts deleted on this device; a download that started before the delete must not restore them. */
+  private readonly deleted = new Set<string>();
 
   constructor(
     private readonly db: LocalDb,
@@ -46,15 +48,17 @@ export class NoticeStore {
       // A change that finished while this download was running is newer than what it returned.
       // Acknowledging doesn't move the version (it isn't an edit), so it is compared separately.
       const saved = new Map((await this.saved())?.notices.map((n) => [n.id, n]));
-      const notices = downloaded.map((n) => {
-        const mine = saved.get(n.id);
-        const newer =
-          mine &&
-          (mine.version > n.version ||
-            (mine.version === n.version &&
-              mine.acknowledgements.length > n.acknowledgements.length));
-        return newer ? mine : n;
-      });
+      const notices = downloaded
+        .filter((n) => !this.deleted.has(n.id))
+        .map((n) => {
+          const mine = saved.get(n.id);
+          const newer =
+            mine &&
+            (mine.version > n.version ||
+              (mine.version === n.version &&
+                mine.acknowledgements.length > n.acknowledgements.length));
+          return newer ? mine : n;
+        });
       await this.save({ notices, fetchedAt: this.now().toISOString() });
       return true;
     } catch (err) {
@@ -70,6 +74,7 @@ export class NoticeStore {
     deletedId?: string,
   ): Promise<NoticeDto | void> {
     const result = await change();
+    if (!result && deletedId) this.deleted.add(deletedId);
     const snapshot = (await this.saved()) ?? { notices: [], fetchedAt: this.now().toISOString() };
     let notices = snapshot.notices.filter((n) => n.id !== (result ? result.id : deletedId));
     if (result) notices = [result, ...notices];
