@@ -66,6 +66,8 @@ function fakeApi() {
   const state = {
     online: true,
     server: [k1],
+    /** When set, the next PUT waits for this before answering (a request still in flight). */
+    holdPut: null as Promise<void> | null,
     writes: [] as { method: string; path: string; key: string | null }[],
   };
   const fetchImpl = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
@@ -79,6 +81,9 @@ function fakeApi() {
     const key = (init.headers as Record<string, string>)['Idempotency-Key'] ?? null;
     state.writes.push({ method, path, key });
     if (method === 'PUT') {
+      const hold = state.holdPut;
+      state.holdPut = null;
+      if (hold) await hold;
       const body = JSON.parse(String(init.body));
       return json(201, {
         ...k1,
@@ -190,6 +195,33 @@ describe('Hives', () => {
       'changed this placement while you were editing',
     );
     expect(state.writes).toHaveLength(0);
+  });
+
+  it('sends a placement saved while another one is still syncing', async () => {
+    const user = userEvent.setup();
+    const { client, state } = fakeApi();
+    let release: () => void = () => {};
+    state.holdPut = new Promise<void>((resolve) => (release = resolve));
+    renderAt(client, '/hives');
+    await screen.findByRole('link', { name: /K1 · Number 3 Road/ });
+
+    const add = async (hives: string) => {
+      await user.click(screen.getByRole('link', { name: /Add placement/ }));
+      await user.selectOptions(await screen.findByLabelText('Orchard'), orchards[0]!.id);
+      await user.selectOptions(screen.getByLabelText('Block'), orchards[0]!.blocks[0]!.id);
+      await user.clear(screen.getByLabelText('Number of hives'));
+      await user.type(screen.getByLabelText('Number of hives'), hives);
+      await user.type(screen.getByLabelText('Remove by'), '2026-12-20');
+      await user.click(screen.getByRole('button', { name: 'Save placement' }));
+      await user.click(await screen.findByRole('link', { name: '← All hives' }));
+    };
+    await add('3');
+    // The first create is now in flight; the second is saved during that sync.
+    await vi.waitFor(() => expect(state.writes).toHaveLength(1));
+    await add('4');
+    release();
+
+    await vi.waitFor(() => expect(state.writes).toHaveLength(2), { timeout: 3000 });
   });
 
   it('shows the field a validation problem belongs to', async () => {
