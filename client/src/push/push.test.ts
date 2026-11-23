@@ -111,6 +111,26 @@ describe('push notifications', () => {
     await expect(enablePush(client)).rejects.toThrow('still setting up');
   });
 
+  it('does not stay subscribed when the server refuses the registration', async () => {
+    stubBrowser('granted');
+    const client = new HttpClient('/api', (async (url: string | URL | Request) =>
+      String(url).endsWith('/push/public-key')
+        ? new Response(
+            JSON.stringify({
+              publicKey:
+                'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
+            }),
+            { headers: { 'Content-Type': 'application/json' } },
+          )
+        : new Response(JSON.stringify({ error: { code: 'internal', message: 'Down' } }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          })) as typeof fetch);
+
+    await expect(enablePush(client)).rejects.toThrow('Down');
+    expect(await pushState()).toBe('off');
+  });
+
   it('does not subscribe or call the server when permission is refused', async () => {
     const pushManager = stubBrowser('denied');
     const { client, calls } = fakeServer();
