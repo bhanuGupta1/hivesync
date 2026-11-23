@@ -32,7 +32,12 @@ Object.assign(process.env, {
 });
 
 await connectDatabase(process.env.MONGODB_URI!);
-await seedDatabase({ now: new Date() });
+await seedDatabase({
+  now: new Date(),
+  // Lets a real Google account sign in as a demo user (matched by verified email).
+  beekeeperEmail: process.env.SEED_BEEKEEPER_EMAIL,
+  managerEmail: process.env.SEED_MANAGER_EMAIL,
+});
 await disconnectDatabase();
 
 const stop = () => void replSet.stop().finally(() => process.exit(0));
