@@ -9,7 +9,10 @@ import { SEED, signIn, useTestEnv, writeHeaders, type SignedIn } from './helpers
 const env = useTestEnv();
 const notice = SEED.notices.k3Published.toString();
 const grantDevice = 'https://fcm.googleapis.com/fcm/send/grant-phone';
-const keys = { p256dh: 'test-p256dh-key', auth: 'test-auth' };
+const keys = {
+  p256dh: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  auth: 'AAAAAAAAAAAAAAAAAAAAAA',
+};
 
 async function subscribe(s: SignedIn, endpoint: string) {
   await s.agent
@@ -66,6 +69,29 @@ describe('notification worker', () => {
 
     await deliverDueEvents(deps());
     expect(await PushSubscriptionModel.countDocuments({ endpoint: grantDevice })).toBe(0);
+  });
+
+  it('still reaches the other devices when one of them fails', async () => {
+    const grant = await signIn(env, SEED.users.grant.email);
+    const brokenPhone = 'https://fcm.googleapis.com/fcm/send/broken-phone';
+    await subscribe(grant, brokenPhone);
+    await subscribe(grant, grantDevice);
+    await acknowledge();
+    const reached: string[] = [];
+    const sender: PushSender = {
+      enabled: true,
+      send: async (sub) => {
+        if (sub.endpoint === brokenPhone) throw new Error('payload could not be encrypted');
+        reached.push(sub.endpoint);
+        return 'sent';
+      },
+    };
+
+    await deliverDueEvents(deps(sender));
+    expect(reached).toEqual([grantDevice]);
+    // Something got through, so the event is done rather than re-sent to the working phone.
+    const event = await OutboxModel.findOne({ type: 'notice.acknowledged' }).lean();
+    expect(event?.sentAt).toBeInstanceOf(Date);
   });
 
   it('retries a failed delivery later, with a growing delay', async () => {
