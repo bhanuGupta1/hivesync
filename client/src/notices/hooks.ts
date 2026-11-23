@@ -68,6 +68,28 @@ export function useNoticeRefresh() {
 }
 
 /**
+ * Downloads one notice that isn't in the saved list: an older one beyond the list's limit, or one
+ * opened from a notification before the list was refreshed. True while that download runs.
+ */
+export function useMissingNotice(id: string, missing: boolean) {
+  const { notices } = useData();
+  const [tried, setTried] = useState<string | null>(null);
+  useEffect(() => {
+    if (!missing || tried === id) return;
+    let active = true;
+    // Not found or no signal: the screen then says the notice isn't available.
+    void notices
+      .apply(() => notices.api.get(id))
+      .catch(() => {})
+      .finally(() => active && setTried(id));
+    return () => {
+      active = false;
+    };
+  }, [missing, id, notices, tried]);
+  return missing && tried !== id;
+}
+
+/**
  * Runs one notice change on the server (publish, cancel, acknowledge…) with a busy flag and a
  * message for the screen when it fails. A version conflict re-downloads the list, so the person
  * sees what changed before trying again.

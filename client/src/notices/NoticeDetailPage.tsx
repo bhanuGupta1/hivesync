@@ -7,7 +7,7 @@ import { EmptyState } from '../pages/EmptyState';
 import { formatMoment, placeName } from '../placements/format';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CheckIcon, WarningIcon } from '../ui/icons';
-import { useNoticeAction, useNoticeRefresh, useNotices } from './hooks';
+import { useMissingNotice, useNoticeAction, useNoticeRefresh, useNotices } from './hooks';
 import { NoticeBadge } from './NoticeCard';
 import { formatNzDateTime } from './nzTime';
 import '../placements/placements.css';
@@ -36,9 +36,10 @@ export function NoticeDetailPage() {
   const snapshot = useNotices();
   const orchards = useOrchards()?.orchards;
   const { offline, error: refreshError } = useNoticeRefresh();
-
-  if (snapshot === undefined) return <p role="status">Loading spray notice…</p>;
   const notice = snapshot?.notices.find((n) => n.id === id);
+  const fetching = useMissingNotice(id, snapshot !== undefined && !notice);
+
+  if (snapshot === undefined || fetching) return <p role="status">Loading spray notice…</p>;
   if (!notice) {
     return (
       <EmptyState
