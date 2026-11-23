@@ -44,7 +44,7 @@ Indexes: placements `{pollinatorBusinessId, deletedAt}`, `{orchardId, deletedAt,
 1. `GET /api/auth/nonce` sets a short-lived (5 min), signed, HttpOnly `hs_login` cookie holding a random nonce, and returns the nonce.
 2. The client initialises Google Identity Services with that nonce and receives an ID token.
 3. `POST /api/auth/google` checks the Origin header against the allow-list, verifies the token with `google-auth-library` (audience = `GOOGLE_CLIENT_ID`, Google issuer, `email_verified`) and checks that the token's `nonce` matches the cookie. This blocks login CSRF.
-4. Identity is the token's `sub`. A seeded user is linked to a `sub` on first sign-in by verified email, atomically and only if not already linked; after that the user is found by `sub` only, and a binding is never overwritten.
+4. Identity is the token's `sub`. A registered user is linked to a `sub` on first sign-in by verified email, only when Google owns that address (a Gmail address, or a Workspace account whose `hd` claim matches the email domain), atomically and only if not already linked; after that the user is found by `sub` only, and a binding is never overwritten.
 5. The server creates a `sessions` record and issues a JWT (HS256 only, issuer `hivesync-api`, audience `hivesync-web`, 8 h, `jti` = session id) in the `hs_session` cookie: HttpOnly, SameSite=Lax, Secure in production, Path=/api. Every request verifies the JWT, then the session record (not revoked, not expired), and loads the current user.
 6. CSRF for authenticated requests: signed token `HMAC-SHA256(CSRF_SECRET, jti)`, returned only by `GET /api/auth/me`, sent back in `X-CSRF-Token` on every state-changing request and compared in constant time. The Origin allow-list check runs first.
 7. Logout revokes the session record and clears the cookie.
@@ -54,27 +54,27 @@ Indexes: placements `{pollinatorBusinessId, deletedAt}`, `{orchardId, deletedAt,
 
 All responses are JSON with `Cache-Control: no-store`. Errors use `{ error: { code, message, details? } }`. Request bodies are limited to 32 kB; zod `strictObject` schemas reject unknown fields, and queries are built only from validated values. Lists are bounded (max 200 items).
 
-| Method        | Path                                                          | Purpose                                                                         |
-| ------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| GET           | `/api/health`                                                 | liveness and database status                                                    |
-| GET           | `/api/auth/nonce`                                             | login nonce                                                                     |
-| POST          | `/api/auth/google`, `/api/auth/dev-login`, `/api/auth/logout` | session                                                                         |
-| GET           | `/api/auth/me`                                                | current user + CSRF token                                                       |
-| PATCH         | `/api/me`                                                     | mark onboarding complete                                                        |
-| GET           | `/api/orchards`                                               | orchards and blocks in the caller's scope                                       |
-| GET           | `/api/placements?orchardId&blockId&status`                    | list                                                                            |
-| GET           | `/api/placements/:id`                                         | read one                                                                        |
-| PUT           | `/api/placements/:id`                                         | create with a client-generated UUID; requires `Idempotency-Key`                 |
-| PATCH         | `/api/placements/:id`                                         | update; body carries `baseVersion`; requires `Idempotency-Key`                  |
-| DELETE        | `/api/placements/:id?baseVersion=n`                           | soft delete; requires `Idempotency-Key`                                         |
-| GET           | `/api/notices`, `/api/notices/:id`                            | list / read                                                                     |
-| POST          | `/api/notices`                                                | create draft (recipient = an assigned pollination business)                     |
-| PATCH         | `/api/notices/:id`                                            | edit draft, or revise a published notice (new revision); `baseVersion`          |
-| POST          | `/api/notices/:id/publish`, `/api/notices/:id/cancel`         | state changes; `baseVersion`                                                    |
-| DELETE        | `/api/notices/:id?baseVersion=n`                              | delete a draft                                                                  |
-| POST          | `/api/notices/:id/acknowledge`                                | body `{ revision }`; atomic, current published revision only, once per business |
-| GET           | `/api/push/public-key`                                        | VAPID public key                                                                |
-| POST / DELETE | `/api/push/subscriptions`                                     | register / remove this device                                                   |
+| Method        | Path                                                          | Purpose                                                                                                      |
+| ------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GET           | `/api/health`                                                 | liveness and database status                                                                                 |
+| GET           | `/api/auth/nonce`                                             | login nonce                                                                                                  |
+| POST          | `/api/auth/google`, `/api/auth/dev-login`, `/api/auth/logout` | session                                                                                                      |
+| GET           | `/api/auth/me`                                                | current user + CSRF token                                                                                    |
+| PATCH         | `/api/me`                                                     | mark onboarding complete                                                                                     |
+| GET           | `/api/orchards`                                               | orchards and blocks in the caller's scope                                                                    |
+| GET           | `/api/placements?orchardId&blockId&status&after&changedSince` | list, 500 per page; `after=removeBy~id` continues a page, `changedSince` returns records edited since a time |
+| GET           | `/api/placements/:id`                                         | read one                                                                                                     |
+| PUT           | `/api/placements/:id`                                         | create with a client-generated UUID; requires `Idempotency-Key`                                              |
+| PATCH         | `/api/placements/:id`                                         | update; body carries `baseVersion`; requires `Idempotency-Key`                                               |
+| DELETE        | `/api/placements/:id?baseVersion=n`                           | soft delete; requires `Idempotency-Key`                                                                      |
+| GET           | `/api/notices?after`, `/api/notices/:id`                      | list (200 per page; `after=updatedAt~id` continues) / read one                                               |
+| POST          | `/api/notices`                                                | create draft (recipient = an assigned pollination business)                                                  |
+| PATCH         | `/api/notices/:id`                                            | edit draft, or revise a published notice (new revision); `baseVersion`                                       |
+| POST          | `/api/notices/:id/publish`, `/api/notices/:id/cancel`         | state changes; `baseVersion`                                                                                 |
+| DELETE        | `/api/notices/:id?baseVersion=n`                              | delete a draft                                                                                               |
+| POST          | `/api/notices/:id/acknowledge`                                | body `{ revision }`; atomic, current published revision only, once per business                              |
+| GET           | `/api/push/public-key`                                        | VAPID public key                                                                                             |
+| POST / DELETE | `/api/push/subscriptions`                                     | register / remove this device                                                                                |
 
 Version rules: placements start at version 1. Updates and deletes match `{ _id, scope, version: baseVersion, deletedAt: null }` and `$inc` the version in a single atomic operation; no match returns `409` with the current record if the caller may see it, otherwise `404`.
 
